@@ -101,47 +101,5 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s3);
   min-height: 0;
-  padding: var(--s6);
-  background-color: var(--stage);
-  background-image: var(--pattern-image);
-  background-size: var(--pattern-size);
-}
-
-/* The canvas keeps its shape while it shrinks to fit the stage. */
-.page {
-  min-height: 0;
-  max-width: 100%;
-  max-height: 100%;
-  background: var(--paper);
-  box-shadow: var(--shadow-page);
-}
-
-.page:not([data-state='shown']) {
-  visibility: hidden;
-}
-
-.note {
-  margin: 0;
-  color: var(--text-muted);
-}
-
-.status {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--s3);
-  box-sizing: border-box;
-  height: var(--statusbar-height);
-  padding: 0 var(--s2);
-  border-top: var(--border-width) solid var(--border);
-  background: var(--surface);
-  font-size: var(--font-size-small);
-}
-
-.position {
-  flex: 1;
 }

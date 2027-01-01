@@ -44,7 +44,7 @@ async function open(...paths: string[]): Promise<void> {
 const tabs = (): ReturnType<Page['getByRole']> => page.getByRole('tablist', { name: 'Open documents' }).getByRole('tab')
 const tab = (name: string) => page.getByRole('tab', { name })
 const toasts = () => page.locator('[data-toast-message]')
-const preview = () => page.getByRole('img', { name: /Preview of page 1/ })
+const preview = () => page.locator('[data-page="1"] canvas')
 const recentNames = () => page.evaluate(async () => (await window.studio.listRecents()).map((r) => r.name))
 
 // True once the preview canvas has something other than blank paper on it.
@@ -55,7 +55,7 @@ const hasInk = () =>
     return false
   })
 
-test('a PDF opens as a tab with a preview and its details, with no complaints', async () => {
+test('a PDF opens as a tab with its first page and details, with no complaints', async () => {
   await open(await fixtures.lease(dir))
   await expect(tab('sample-lease.pdf')).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('contentinfo')).toContainText('Page 1 of 6')

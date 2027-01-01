@@ -64,7 +64,9 @@ const studio: StudioApi = {
     takeQueued()
     return unsubscribe
   },
-  onOpenErrors: (cb) => openFailures.subscribe(cb)
+  onOpenErrors: (cb) => openFailures.subscribe(cb),
+  openLink: (url) => invoke('links:open', url),
+  toggleFullScreen: () => invoke('window:toggleFullScreen')
 }
 
 contextBridge.exposeInMainWorld('studio', studio)

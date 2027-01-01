@@ -1,0 +1,73 @@
+.bar {
+  container-type: inline-size;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s1);
+  box-sizing: border-box;
+  height: var(--statusbar-height);
+  padding: 0 var(--s2);
+  border-top: var(--border-width) solid var(--border);
+  background: var(--surface);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.middle {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  gap: var(--s6);
+  min-width: 0;
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+/* Inside the bar with room for the focus ring. */
+.box {
+  width: var(--s8);
+  min-width: var(--number-width);
+  height: var(--s7);
+}
+
+.input {
+  width: 100%;
+  padding: 0 var(--s1);
+  text-align: center;
+}
+
+.count {
+  margin-right: var(--s1);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.spoken {
+  position: absolute;
+  width: var(--border-width);
+  height: var(--border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The same width whatever the number, so the buttons beside it stay put. */
+.bar button.zoom {
+  width: var(--number-width);
+  padding: 0;
+}
+
+/* Where there is little room, fitting is still in the zoom menu. */
+@container (max-width: 560px) {
+  .middle {
+    gap: var(--s2);
+  }
+
+  .bar button.fit {
+    display: none;
+  }
+}

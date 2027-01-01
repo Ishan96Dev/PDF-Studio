@@ -4,10 +4,12 @@ import {
   dialog,
   ipcMain,
   nativeTheme,
+  shell,
   type IpcMainInvokeEvent,
   type OpenDialogOptions
 } from 'electron'
 import { join } from 'node:path'
+import { safeLink } from '../shared/links'
 import { openPaths, openRecent, removeRecent, takeQueued } from './files'
 import { readRecents } from './recents'
 import { isAppearance, readSettings, writeSettings } from './settings'
@@ -61,4 +63,16 @@ export function registerIpc(): void {
   handle('files:listRecents', () => readRecents(recentsFile()))
   handle('files:removeRecent', (value) => removeRecent(value, recentsFile()))
   handle('files:takeQueued', () => open(takeQueued()))
+
+  // The page has asked the user already; the address is still checked here.
+  handle('links:open', (value) => {
+    const url = safeLink(value)
+    if (!url) throw new Error('Invalid link')
+    return shell.openExternal(url)
+  })
+  // The page may not ask for full screen itself: all web permissions are denied.
+  handle('window:toggleFullScreen', (_value, event) => {
+    const window = BrowserWindow.fromWebContents(event.sender)
+    window?.setFullScreen(!window.isFullScreen())
+  })
 }

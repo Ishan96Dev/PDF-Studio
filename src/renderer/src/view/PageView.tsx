@@ -1,0 +1,194 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useSessions, type Session } from '../doc/session'
+import { clampZoom, currentPage, fitScale, layoutPages, visiblePages, type Size } from './layout'
+import { PageCanvas } from './PageCanvas'
+import styles from './PageView.module.css'
+import { ReaderView } from './ReaderView'
+import { Ruler, UnitToggle } from './Rulers'
+import { stepPage, useView } from './state'
+import { usePageSizes } from './usePageSizes'
+
+// CSS pixels in a point.
+const PER_POINT = 96 / 72
+
+// The spacing between and around pages, from the theme's grid.
+function spacing(): { gap: number; pad: number } {
+  const style = getComputedStyle(document.documentElement)
+  const px = (name: string): number => parseInt(style.getPropertyValue(name), 10) || 0
+  return { gap: px('--s4'), pad: px('--s6') }
+}
+
+export function PageView({ sessionId }: { sessionId: string }) {
+  const session = useSessions((s) => s.sessions.find((x) => x.id === sessionId))
+  if (!session) return null
+  return session.reader ? <ReaderView session={session} /> : <Pages session={session} />
+}
+
+function Pages({ session }: { session: Session }) {
+  const { id, doc, layout, rotation, page } = session
+  const sizes = usePageSizes(doc)
+  const rulers = useView((s) => s.rulers)
+  const jump = useView((s) => s.jumps[id] ?? 0)
+  const scroller = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState<Size>({ w: 0, h: 0 })
+  const [scroll, setScroll] = useState({ left: 0, top: 0 })
+  const [{ gap, pad }] = useState(spacing)
+
+  useLayoutEffect(() => {
+    const element = scroller.current!
+    const measure = (): void => setView({ w: element.clientWidth, h: element.clientHeight })
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  // As shown: turned a quarter, width and height change places.
+  const shown = useMemo(
+    () => (sizes && rotation % 180 ? sizes.map(({ w, h }) => ({ w: h, h: w })) : sizes),
+    [sizes, rotation]
+  )
+  const largest = useMemo(
+    () => shown?.reduce((most, s) => ({ w: Math.max(most.w, s.w), h: Math.max(most.h, s.h) }), { w: 0, h: 0 }),
+    [shown]
+  )
+  const single = layout === 'single'
+  const ready = !!shown && view.w > 0 && view.h > 0
+
+  let zoom = 1
+  if (typeof session.zoom === 'number') zoom = session.zoom
+  else if (ready) {
+    // One page at a time fits the page shown. Scrolling fits the largest, so the
+    // scale does not change on the way through.
+    const target = single ? shown[page - 1] : largest!
+    const room = { w: view.w - 2 * pad - (layout === 'two' ? gap : 0), h: view.h - 2 * pad }
+    zoom = clampZoom(fitScale(target, room, session.zoom, layout) / PER_POINT)
+  }
+  const scale = zoom * PER_POINT
+
+  useEffect(() => {
+    if (ready) useView.setState(({ zoom: all }) => ({ zoom: { ...all, [id]: zoom } }))
+  }, [ready, id, zoom])
+
+  // Only one page at a time depends on which page that is.
+  const only = single ? page : 1
+  const boxes = useMemo(
+    () => (ready ? layoutPages(shown, layout, scale, gap, only) : []),
+    [ready, shown, layout, scale, gap, only]
+  )
+  const total = useMemo(
+    () => boxes.reduce((most, b) => ({ w: Math.max(most.w, b.x + b.w), h: Math.max(most.h, b.y + b.h) }), { w: 0, h: 0 }),
+    [boxes]
+  )
+  const offsetY = single ? Math.max(pad, (view.h - total.h) / 2) : pad
+  const width = Math.max(view.w, Math.floor(total.w + 2 * pad))
+  const height = Math.floor(total.h + offsetY + (single ? offsetY : pad))
+  const offsetX = (width - total.w) / 2
+
+  // Where the top of the view is, from the top of a page, so that it can be put
+  // back after a zoom, a resize or a turn.
+  const anchor = useRef({ page, into: -pad, height: 0, jump })
+  const lastTop = useRef(-1)
+
+  useLayoutEffect(() => {
+    const element = scroller.current!
+    if (!boxes.length) return
+    let from = anchor.current
+    // A jump, or a page chosen from outside, starts at the top of that page.
+    if (from.jump !== jump || from.page !== page) from = { page, into: -pad, height: 0, jump }
+    const box = boxes.find((b) => b.page === from.page) ?? boxes[0]
+    const into = from.into < 0 || !from.height ? from.into : (from.into * box.h) / from.height
+    element.scrollTop = box.y + offsetY + into
+    element.scrollLeft = (width - element.clientWidth) / 2
+    lastTop.current = element.scrollTop
+    anchor.current = { page: from.page, into, height: box.h, jump }
+    setScroll({ left: element.scrollLeft, top: element.scrollTop })
+    // `page` is left out: scrolling changes it, and must not scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boxes, offsetY, width, jump, pad])
+
+  const onScroll = (): void => {
+    const element = scroller.current!
+    setScroll({ left: element.scrollLeft, top: element.scrollTop })
+    // Our own scrolling, or sideways only: the page is the same.
+    if (Math.abs(element.scrollTop - lastTop.current) < 1 || !boxes.length) return
+    lastTop.current = element.scrollTop
+    const top = element.scrollTop - offsetY
+    const now = currentPage(boxes, top, view.h)
+    const box = boxes.find((b) => b.page === now)!
+    anchor.current = { page: now, into: top - box.y, height: box.h, jump }
+    if (now !== page) useSessions.getState().update(id, { page: now })
+  }
+
+  // With one page at a time, the keys that scroll also turn the page at an end.
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (!single || event.target !== scroller.current || event.ctrlKey || event.altKey) return
+    const element = scroller.current
+    const forward = ['PageDown', 'ArrowRight'].includes(event.key)
+    const back = ['PageUp', 'ArrowLeft'].includes(event.key)
+    const sideways = element.scrollWidth > element.clientWidth && event.key.startsWith('Arrow')
+    const atEnd = forward
+      ? element.scrollTop + element.clientHeight >= element.scrollHeight - 1
+      : element.scrollTop <= 0
+    if ((!forward && !back) || sideways || !atEnd) return
+    event.preventDefault()
+    stepPage(id, forward ? 1 : -1)
+  }
+
+  // Ctrl and the wheel, or a pinch on a touchpad, zooms.
+  useEffect(() => {
+    const element = scroller.current!
+    const onWheel = (event: WheelEvent): void => {
+      if (!event.ctrlKey) return
+      event.preventDefault()
+      const from = useView.getState().zoom[id] ?? 1
+      useSessions.getState().update(id, { zoom: clampZoom(from * Math.exp(-event.deltaY / 500)) })
+    }
+    element.addEventListener('wheel', onWheel, { passive: false })
+    return () => element.removeEventListener('wheel', onWheel)
+  }, [id])
+
+  const near = new Set(visiblePages(boxes, scroll.top - offsetY, view.h, 1))
+  const current = boxes.find((b) => b.page === page) ?? boxes[0]
+
+  return (
+    <div className={`${styles.frame} ${rulers ? styles.ruled : ''}`}>
+      {rulers && (
+        <>
+          <UnitToggle />
+          <Ruler side="top" origin={offsetX + (current?.x ?? 0) - scroll.left} length={view.w} zoom={zoom} />
+          <Ruler side="left" origin={offsetY + (current?.y ?? 0) - scroll.top} length={view.h} zoom={zoom} />
+        </>
+      )}
+      <div
+        ref={scroller}
+        className={styles.scroller}
+        role="region"
+        aria-label="Pages"
+        tabIndex={0}
+        data-night={session.night || undefined}
+        onScroll={onScroll}
+        onKeyDown={onKeyDown}
+      >
+        <div className={styles.sheet} style={{ width, height }}>
+          {boxes
+            .filter((box) => near.has(box.page))
+            .map((box) => (
+              <PageCanvas
+                key={box.page}
+                sessionId={id}
+                doc={doc}
+                number={box.page}
+                scale={scale}
+                rotation={rotation}
+                left={offsetX + box.x}
+                top={offsetY + box.y}
+                width={box.w}
+                height={box.h}
+              />
+            ))}
+        </div>
+      </div>
+    </div>
+  )
+}

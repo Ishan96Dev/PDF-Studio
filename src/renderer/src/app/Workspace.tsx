@@ -3,9 +3,12 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { useSessions, type Session } from '../doc/session'
 import { Button, IconButton } from '../ui'
+import { LinkDialog } from '../view/LinkDialog'
+import { PageBar } from '../view/PageBar'
+import { PageView } from '../view/PageView'
 import { openFiles, showAppearance } from './commands'
-import { Preview } from './Preview'
 import { Rail } from './Rail'
+import { ReadToolbar } from './ReadToolbar'
 import styles from './Workspace.module.css'
 
 // Below this width the side panels start collapsed.
@@ -93,6 +96,10 @@ function Details({ session }: { session: Session }) {
 const KEYS = [
   ['Open file', 'Ctrl+O'],
   ['Close document', 'Ctrl+W'],
+  ['Zoom in', 'Ctrl++'],
+  ['Zoom out', 'Ctrl+-'],
+  ['Fit page', 'Ctrl+0'],
+  ['Full screen', 'F11'],
   ['All commands', 'Ctrl+K']
 ]
 
@@ -128,28 +135,32 @@ export function Workspace({ session }: { session: Session }) {
       <Rail />
       {panels.details && <Details key={session.id} session={session} />}
       <div className={styles.center}>
+        <ReadToolbar session={session} />
         <main className={styles.stage} role="tabpanel" aria-labelledby={`tab-${session.id}`}>
-          <Preview key={session.id} doc={session.doc} />
+          <PageView key={session.id} sessionId={session.id} />
         </main>
-        <footer className={styles.status}>
-          <IconButton
-            label="Document details"
-            icon={<PanelLeft />}
-            pressed={panels.details}
-            onClick={() => panels.toggle('details')}
-          />
-          <span className={styles.position}>
-            Page {session.page} of {session.doc.numPages}
-          </span>
-          <IconButton
-            label="Options"
-            icon={<PanelRight />}
-            pressed={panels.options}
-            onClick={() => panels.toggle('options')}
-          />
-        </footer>
+        <PageBar
+          session={session}
+          start={
+            <IconButton
+              label="Document details"
+              icon={<PanelLeft />}
+              pressed={panels.details}
+              onClick={() => panels.toggle('details')}
+            />
+          }
+          end={
+            <IconButton
+              label="Options"
+              icon={<PanelRight />}
+              pressed={panels.options}
+              onClick={() => panels.toggle('options')}
+            />
+          }
+        />
       </div>
       {panels.options && <Options session={session} />}
+      <LinkDialog />
     </div>
   )
 }

@@ -4,6 +4,7 @@ import type { OpenedFile } from '../../../shared/api'
 import { useSessions } from '../doc/session'
 import type { Command } from '../ui/CommandPalette'
 import { toast } from '../ui/Toast'
+import { stepZoom } from '../view/state'
 
 // Overlays that commands, buttons and shortcuts all open.
 export const useUi = create(() => ({ palette: false, appearance: false }))
@@ -54,11 +55,34 @@ export function useCommands(): Command[] {
   )
 }
 
+// Work only with a document open. By character, so any layout's keys will do.
+const viewShortcuts: Record<string, (id: string) => void> = {
+  '+': (id) => stepZoom(id, 1),
+  '=': (id) => stepZoom(id, 1),
+  '-': (id) => stepZoom(id, -1),
+  '0': (id) => useSessions.getState().update(id, { zoom: 'fit-page' })
+}
+
+const dialogOpen = (): boolean => !!document.querySelector('[role="dialog"][data-state="open"]')
+
 const shortcuts: Record<string, () => void> = { KeyO: openFiles, KeyW: closeActive, KeyK: showPalette }
 
 export function useShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'F11') {
+        // The development menu has its own F11, which would toggle it back.
+        event.preventDefault()
+        if (!event.repeat) void window.studio.toggleFullScreen()
+        return
+      }
+      const view = event.ctrlKey && !event.altKey ? viewShortcuts[event.key] : undefined
+      if (view) {
+        event.preventDefault()
+        const { activeId } = useSessions.getState()
+        if (activeId && !dialogOpen()) view(activeId)
+        return
+      }
       if (!event.ctrlKey || event.shiftKey || event.altKey) return
       // The letter where the layout has one, else the key's position.
       const letter = /^[a-z]$/i.test(event.key) ? `Key${event.key.toUpperCase()}` : event.code
@@ -67,7 +91,7 @@ export function useShortcuts(): void {
       // Ctrl+W must never reach the window.
       event.preventDefault()
       // Nothing happens behind an open dialog. One that is fading out is closed.
-      if (!event.repeat && !document.querySelector('[role="dialog"][data-state="open"]')) run()
+      if (!event.repeat && !dialogOpen()) run()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)

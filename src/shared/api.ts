@@ -29,6 +29,9 @@ export interface StudioApi {
   onOpenFiles(cb: (files: OpenedFile[]) => void): () => void
   // Files that could not be opened, from any route except openRecent, which rejects.
   onOpenErrors(cb: (errors: OpenFailure[]) => void): () => void
+  // Opens a web or mail address outside the app; rejects anything else.
+  openLink(url: string): Promise<void>
+  toggleFullScreen(): Promise<void>
 }
 
 declare global {

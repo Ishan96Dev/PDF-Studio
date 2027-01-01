@@ -1,0 +1,22 @@
+.toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  box-sizing: border-box;
+  height: var(--tabbar-height);
+  padding: 0 var(--s2);
+  border-bottom: var(--border-width) solid var(--border);
+  background: var(--surface);
+}
+
+.group {
+  display: flex;
+  gap: var(--s1);
+}
+
+.group + .group {
+  padding-left: var(--s2);
+  border-left: var(--border-width) solid var(--border);
+}

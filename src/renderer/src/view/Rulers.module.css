@@ -1,0 +1,54 @@
+.ruler {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--font-size-ruler);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.ruler line {
+  stroke: var(--border-strong);
+  stroke-width: var(--border-width);
+  shape-rendering: crispEdges;
+}
+
+.ruler text {
+  fill: currentColor;
+}
+
+.top {
+  border-bottom: var(--border-width) solid var(--border);
+  box-sizing: border-box;
+}
+
+.left {
+  border-right: var(--border-width) solid var(--border);
+  box-sizing: border-box;
+}
+
+.unit {
+  padding: 0;
+  border: 0;
+  border-right: var(--border-width) solid var(--border);
+  border-bottom: var(--border-width) solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--font-size-ruler);
+  font-weight: var(--font-weight-title);
+  cursor: pointer;
+}
+
+.unit:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.unit:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-width));
+}

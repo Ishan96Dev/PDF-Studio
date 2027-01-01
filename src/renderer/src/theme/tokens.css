@@ -74,6 +74,9 @@
   --tab-height: 32px;
   --statusbar-height: 40px;
   --tab-max-width: 240px;
+  --ruler-size: var(--s6);
+  --font-size-ruler: 10px;
+  --reader-width: 680px;
   --home-width: 880px;
   --tile-size: 56px;
   --tile-icon-size: 24px;
@@ -81,6 +84,9 @@
   --stage: color-mix(in srgb, var(--text) 5%, var(--bg));
   /* A document page is paper whatever the theme. */
   --paper: #FFFFFF;
+  --paper-ink: #2B2A28;
+  /* Night paper: light ink on dark paper, with the hues kept. */
+  --night-filter: invert(0.9) hue-rotate(180deg);
   --shadow-page: 0 1px 3px rgb(0 0 0 / 14%), 0 8px 24px rgb(0 0 0 / 12%);
   --z-drop: 300;
   --z-overlay: 100;

@@ -60,3 +60,18 @@ export function visiblePages(boxes: Box[], scrollTop: number, viewportH: number,
 }
 
 export const clampZoom = (z: number): number => Math.min(8, Math.max(0.1, z))
+
+// The page that counts as "the" page: the one showing most, the first of equals.
+export function currentPage(boxes: Box[], scrollTop: number, viewportH: number): number {
+  let page = boxes[0]?.page ?? 1
+  let most = 0
+  for (const box of boxes) {
+    const shown = Math.min(box.y + box.h, scrollTop + viewportH) - Math.max(box.y, scrollTop)
+    // A fraction of a pixel is rounding, not more of a page.
+    if (shown > most + 0.5) {
+      page = box.page
+      most = shown
+    }
+  }
+  return page
+}

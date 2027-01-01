@@ -238,7 +238,36 @@ async function foreign(dir: string, name = 'foreign.pdf'): Promise<string> {
   return save(dir, name, await doc.save())
 }
 
+// One link of each kind, in a column down the first of three pages.
+async function links(dir: string, name = 'links.pdf'): Promise<string> {
+  const doc = await PDFDocument.create()
+  const { context } = doc
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const pages = [1, 2, 3].map((n) => {
+    const page = doc.addPage(A4)
+    page.drawText(`Annex ${n}`, { x: 64, y: 780, size: 14, font, color: ink })
+    return page
+  })
+  const uri = (target: string) => ({ A: { S: 'URI', URI: PDFString.of(target) } })
+  const targets = [
+    { Dest: [pages[2].ref, 'Fit'] },
+    uri('https://example.com/terms'),
+    uri('file:///C:/Windows/System32/calc.exe'),
+    { A: { S: 'JavaScript', JS: PDFString.of('app.alert(1)') } }
+  ]
+  const annots = targets.map((target, i) => {
+    const y = 700 - i * 40
+    pages[0].drawText(`Link ${i + 1}`, { x: 64, y: y + 6, size: 12, font, color: ink })
+    return context.register(
+      context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [64, y, 200, y + 20], Border: [0, 0, 0], ...target })
+    )
+  })
+  pages[0].node.set(PDFName.of('Annots'), context.obj(annots))
+  return save(dir, name, await doc.save())
+}
+
 export const fixtures = {
+  links,
   foreign,
   lease,
   locked,
