@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises'
 import { basename, isAbsolute } from 'node:path'
-import type { OpenedFile, RecentFile } from '../shared/api'
+import type { OpenedFile, OpenResult, RecentFile } from '../shared/api'
 import { addRecent, isPdfPath, readRecents, samePath, writeRecents } from './recents'
 
 // The PDFs named on a command line, as "Open with" passes them.
@@ -19,10 +19,20 @@ export function takeQueued(): string[] {
   return queued.splice(0)
 }
 
+// The whole file is held in memory and copied to the page.
+const MAX_BYTES = 1024 ** 3
+
+// An error whose message is already written for the user.
+class OpenError extends Error {}
+
 async function readPdf(path: string): Promise<OpenedFile> {
-  if (!isPdfPath(path) || !isAbsolute(path)) throw new Error('Only PDF files can be opened.')
+  if (!isPdfPath(path) || !isAbsolute(path)) throw new OpenError('Only PDF files can be opened.')
   // A folder or device is not a file to read.
-  if (!(await stat(path)).isFile()) throw new Error('Not a file')
+  const info = await stat(path)
+  if (!info.isFile()) throw new Error('Not a file')
+  if (info.size > MAX_BYTES) {
+    throw new OpenError(`${basename(path)} is larger than 1 GB, which is too large to open.`)
+  }
   // A copy, so the bytes own their buffer.
   const data = new Uint8Array(await readFile(path))
   return { path, name: basename(path), size: data.length, data }
@@ -33,7 +43,7 @@ const isMissing = (error: unknown): boolean =>
 
 // What the user is told; Node's own messages carry codes and full paths.
 function explain(path: string, error: unknown): Error {
-  if (!isPdfPath(path)) return new Error('Only PDF files can be opened.')
+  if (error instanceof OpenError) return error
   return new Error(`${basename(path)} ${isMissing(error) ? 'no longer exists.' : "couldn't be opened."}`)
 }
 
@@ -50,20 +60,18 @@ function remember(recentsFile: string, path: string, now: number): void {
   saveRecents(recentsFile, addRecent(readRecents(recentsFile), path, now))
 }
 
-// Opens what it can. It fails only if none of the paths could be opened.
-export async function openPaths(paths: string[], recentsFile: string, now: number): Promise<OpenedFile[]> {
-  const files: OpenedFile[] = []
-  let failure: Error | undefined
+// Opens what it can and reports the rest.
+export async function openPaths(paths: string[], recentsFile: string, now: number): Promise<OpenResult> {
+  const result: OpenResult = { files: [], errors: [] }
   for (const path of paths) {
     try {
-      files.push(await readPdf(path))
+      result.files.push(await readPdf(path))
       remember(recentsFile, path, now)
     } catch (error) {
-      failure ??= explain(path, error)
+      result.errors.push({ name: basename(path), message: explain(path, error).message })
     }
   }
-  if (failure && files.length === 0) throw failure
-  return files
+  return result
 }
 
 // The page may only name a path that is already in the list.

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -81,7 +81,7 @@ describe('recents file', () => {
 describe('openPaths', () => {
   it('reads the files and records them', async () => {
     const path = pdf('spaced résumé.pdf')
-    const [file] = await openPaths([path], recents, 7)
+    const [file] = (await openPaths([path], recents, 7)).files
     expect(file).toMatchObject({ path, name: 'spaced résumé.pdf', size: 8 })
     expect(Buffer.from(file.data).toString()).toBe('%PDF-1.4')
     // Its own buffer, not a view into Node's shared pool.
@@ -89,26 +89,43 @@ describe('openPaths', () => {
     expect(readRecents(recents)).toEqual([{ path, name: 'spaced résumé.pdf', openedAt: 7 }])
   })
 
-  it('skips what it cannot open and keeps the rest', async () => {
+  it('keeps what it can open and reports each failure', async () => {
     const good = pdf('good.pdf')
-    const text = pdf('note.txt')
     const folder = join(dir, 'folder.pdf')
     mkdirSync(folder)
-    const files = await openPaths([text, join(dir, 'gone.pdf'), folder, good], recents, 1)
+    const paths = [pdf('note.txt'), join(dir, 'gone.pdf'), folder, good]
+    const { files, errors } = await openPaths(paths, recents, 1)
     expect(files.map((f) => f.name)).toEqual(['good.pdf'])
+    expect(errors).toEqual([
+      { name: 'note.txt', message: 'Only PDF files can be opened.' },
+      { name: 'gone.pdf', message: 'gone.pdf no longer exists.' },
+      { name: 'folder.pdf', message: "folder.pdf couldn't be opened." }
+    ])
     expect(readRecents(recents).map((r) => r.name)).toEqual(['good.pdf'])
   })
 
-  it('rejects when nothing could be opened', async () => {
-    await expect(openPaths([pdf('note.txt')], recents, 1)).rejects.toThrow('Only PDF files')
-    await expect(openPaths([join(dir, 'gone.pdf')], recents, 1)).rejects.toThrow('gone.pdf')
-    await expect(openPaths(['relative.pdf'], recents, 1)).rejects.toThrow()
-    expect(await openPaths([], recents, 1)).toEqual([])
+  it('refuses a relative path', async () => {
+    const { files, errors } = await openPaths(['relative.pdf'], recents, 1)
+    expect(files).toEqual([])
+    expect(errors).toHaveLength(1)
+  })
+
+  it('refuses a file over 1 GiB with its own message', async () => {
+    const path = pdf('huge.pdf')
+    truncateSync(path, 1024 ** 3 + 1)
+    const message = 'huge.pdf is larger than 1 GB, which is too large to open.'
+    expect(await openPaths([path], recents, 1)).toEqual({
+      files: [],
+      errors: [{ name: 'huge.pdf', message }]
+    })
+    writeRecents(recents, addRecent([], path, 1))
+    await expect(openRecent(path, recents, 2)).rejects.toThrow(message)
+    expect(readRecents(recents)).toHaveLength(1)
   })
 
   it('still opens the file when the recents list cannot be saved', async () => {
     mkdirSync(recents)
-    expect(await openPaths([pdf('a.pdf')], recents, 1)).toHaveLength(1)
+    expect((await openPaths([pdf('a.pdf')], recents, 1)).files).toHaveLength(1)
   })
 })
 

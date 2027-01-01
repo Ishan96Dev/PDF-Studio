@@ -46,12 +46,22 @@ async function watchOpenedFiles(page: Page): Promise<() => Promise<string[]>> {
   return () => page.evaluate(() => (window as any).opened as string[])
 }
 
+// Collects what the main process reports as not opened.
+async function watchOpenErrors(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const messages: string[] = []
+    ;(window as any).failed = messages
+    window.studio.onOpenErrors((errors) => messages.push(...errors.map((e) => `${e.name}|${e.message}`)))
+  })
+  return () => page.evaluate(() => (window as any).failed as string[])
+}
+
 // Opens a file through the real dialog channel, with the dialog answered for it.
-async function openViaDialog(page: Page, path: string): Promise<void> {
+async function openViaDialog(page: Page, ...paths: string[]): Promise<string[]> {
   await app.evaluate(({ dialog }, chosen) => {
-    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [chosen] })) as typeof dialog.showOpenDialog
-  }, path)
-  await page.evaluate(() => window.studio.openDialog())
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: chosen })) as typeof dialog.showOpenDialog
+  }, paths)
+  return page.evaluate(async () => (await window.studio.openDialog()).map((f) => f.name))
 }
 
 test.beforeEach(() => {
@@ -139,6 +149,68 @@ test('only recent paths can be opened, and a deleted one is removed', async () =
   rmSync(path)
   expect(await openRecent(path)).toBe('gone.pdf no longer exists. It was removed from recent files.')
   expect(await page.evaluate(() => window.studio.listRecents())).toEqual([])
+})
+
+test('a page cannot forge dropped files to read a path', async () => {
+  app = await electron.launch({ args: args() })
+  const page = await app.firstWindow()
+  const secret = await makePdf('never opened.pdf')
+
+  const results = await page.evaluate(async (path) => {
+    const forged: unknown[] = [
+      { map: () => ({ filter: () => [path] }) },
+      { length: 1, 0: path },
+      [path],
+      [{ path, name: path }],
+      [new Blob([path])],
+      Object.assign([], { map: () => ({ filter: () => [path] }) }),
+      path,
+      null
+    ]
+    return Promise.all(
+      forged.map((files) =>
+        window.studio.openDropped(files as File[]).then(
+          (opened) => `opened ${opened.length}`,
+          () => 'rejected'
+        )
+      )
+    )
+  }, secret)
+
+  // A Blob has no file on disk, and the array with its own map arrives empty, so
+  // both open nothing. The rest are refused.
+  expect(results).toEqual([
+    'rejected',
+    'rejected',
+    'rejected',
+    'rejected',
+    'opened 0',
+    'opened 0',
+    'rejected',
+    'rejected'
+  ])
+  expect(await page.evaluate(() => window.studio.listRecents())).toEqual([])
+})
+
+test('files that fail from "Open with" or the dialog are reported to the page', async () => {
+  app = await electron.launch({ args: args(join(dir, 'gone at launch.pdf')) })
+  const page = await app.firstWindow()
+  const opened = await watchOpenedFiles(page)
+  // Subscribing late must not lose the failure.
+  await page.waitForTimeout(500)
+  const failed = await watchOpenErrors(page)
+  await expect.poll(failed).toEqual(['gone at launch.pdf|gone at launch.pdf no longer exists.'])
+
+  await secondInstance(join(dir, 'gone later.pdf'))
+  await expect.poll(failed).toHaveLength(2)
+  expect((await failed())[1]).toBe('gone later.pdf|gone later.pdf no longer exists.')
+
+  const good = await makePdf('good.pdf')
+  expect(await openViaDialog(page, good, join(dir, 'gone too.pdf'))).toEqual(['good.pdf'])
+  await expect.poll(failed).toHaveLength(3)
+  expect(await openViaDialog(page, join(dir, 'gone alone.pdf'))).toEqual([])
+  await expect.poll(failed).toHaveLength(4)
+  expect(await opened()).toEqual([])
 })
 
 // Task 6 adds the tabs; remove fixme then.

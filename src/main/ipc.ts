@@ -47,9 +47,10 @@ export function registerIpc(): void {
   handle('files:openDialog', async (_value, event) => {
     const window = BrowserWindow.fromWebContents(event.sender)
     const result = await (window ? dialog.showOpenDialog(window, OPEN_DIALOG) : dialog.showOpenDialog(OPEN_DIALOG))
-    return result.canceled ? [] : open(result.filePaths)
+    return open(result.canceled ? [] : result.filePaths)
   })
-  // Only the preload script can call this, with paths the OS gave to real files.
+  // The page cannot call this channel. The preload script sends only the paths
+  // that webUtils gave for real File objects.
   handle('files:openPaths', (value) => {
     if (!Array.isArray(value) || !value.every((path) => typeof path === 'string')) {
       throw new Error('Invalid paths')
@@ -58,11 +59,5 @@ export function registerIpc(): void {
   })
   handle('files:openRecent', (value) => openRecent(value, recentsFile(), Date.now()))
   handle('files:listRecents', () => readRecents(recentsFile()))
-  // Nobody is waiting on these, so a file that has gone is only logged.
-  handle('files:takeQueued', () =>
-    open(takeQueued()).catch((error) => {
-      console.error(error)
-      return []
-    })
-  )
+  handle('files:takeQueued', () => open(takeQueued()))
 }

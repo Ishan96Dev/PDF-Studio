@@ -9,16 +9,24 @@ export type OpenedFile = { path: string; name: string; size: number; data: Uint8
 
 export type RecentFile = { path: string; name: string; openedAt: number }
 
+// A file that could not be opened; the message is ready to show.
+export type OpenFailure = { name: string; message: string }
+
+export type OpenResult = { files: OpenedFile[]; errors: OpenFailure[] }
+
 // The bridge the preload script exposes to the renderer. Later tasks add members.
 export interface StudioApi {
   getAppearance(): Promise<Appearance>
   setAppearance(a: Appearance): Promise<void>
+  // openDialog and openDropped resolve with what opened; the rest goes to onOpenErrors.
   openDialog(): Promise<OpenedFile[]>
   openDropped(files: File[]): Promise<OpenedFile[]>
   openRecent(path: string): Promise<OpenedFile>
   listRecents(): Promise<RecentFile[]>
   // Files from "Open with". Returns a function that stops listening.
   onOpenFiles(cb: (files: OpenedFile[]) => void): () => void
+  // Files that could not be opened, from any route except openRecent, which rejects.
+  onOpenErrors(cb: (errors: OpenFailure[]) => void): () => void
 }
 
 declare global {
