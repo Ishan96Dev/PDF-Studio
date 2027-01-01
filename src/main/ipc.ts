@@ -8,7 +8,7 @@ import {
   type OpenDialogOptions
 } from 'electron'
 import { join } from 'node:path'
-import { openPaths, openRecent, takeQueued } from './files'
+import { openPaths, openRecent, removeRecent, takeQueued } from './files'
 import { readRecents } from './recents'
 import { isAppearance, readSettings, writeSettings } from './settings'
 
@@ -59,5 +59,6 @@ export function registerIpc(): void {
   })
   handle('files:openRecent', (value) => openRecent(value, recentsFile(), Date.now()))
   handle('files:listRecents', () => readRecents(recentsFile()))
+  handle('files:removeRecent', (value) => removeRecent(value, recentsFile()))
   handle('files:takeQueued', () => open(takeQueued()))
 }

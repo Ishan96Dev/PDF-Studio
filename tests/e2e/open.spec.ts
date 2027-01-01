@@ -74,18 +74,19 @@ test.afterEach(async () => {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
 })
 
+// The app itself is the first listener, so what was queued at launch shows on screen.
 test('a file given at launch reaches the page once', async () => {
   const path = await makePdf('at launch.pdf')
   app = await electron.launch({ args: args(path) })
   const page = await app.firstWindow()
-  const opened = await watchOpenedFiles(page)
-  await expect.poll(opened).toEqual(['at launch.pdf:true'])
+  await expect(page.getByRole('tab')).toHaveText(['at launch.pdf'])
   expect((await page.evaluate(() => window.studio.listRecents())).map((r) => r.path)).toEqual([path])
 
   await page.reload()
   const again = await watchOpenedFiles(page)
   await page.waitForTimeout(500)
   expect(await again()).toEqual([])
+  await expect(page.getByRole('tab')).toHaveCount(0)
 })
 
 test('a second instance hands its file to the running window', async () => {
@@ -195,26 +196,23 @@ test('a page cannot forge dropped files to read a path', async () => {
 test('files that fail from "Open with" or the dialog are reported to the page', async () => {
   app = await electron.launch({ args: args(join(dir, 'gone at launch.pdf')) })
   const page = await app.firstWindow()
+  // Queued before the page was listening, and still shown.
+  await expect(page.locator('[data-toast-message]')).toHaveText(['gone at launch.pdf no longer exists.'])
   const opened = await watchOpenedFiles(page)
-  // Subscribing late must not lose the failure.
-  await page.waitForTimeout(500)
   const failed = await watchOpenErrors(page)
-  await expect.poll(failed).toEqual(['gone at launch.pdf|gone at launch.pdf no longer exists.'])
 
   await secondInstance(join(dir, 'gone later.pdf'))
-  await expect.poll(failed).toHaveLength(2)
-  expect((await failed())[1]).toBe('gone later.pdf|gone later.pdf no longer exists.')
+  await expect.poll(failed).toEqual(['gone later.pdf|gone later.pdf no longer exists.'])
 
   const good = await makePdf('good.pdf')
   expect(await openViaDialog(page, good, join(dir, 'gone too.pdf'))).toEqual(['good.pdf'])
-  await expect.poll(failed).toHaveLength(3)
+  await expect.poll(failed).toHaveLength(2)
   expect(await openViaDialog(page, join(dir, 'gone alone.pdf'))).toEqual([])
-  await expect.poll(failed).toHaveLength(4)
+  await expect.poll(failed).toHaveLength(3)
   expect(await opened()).toEqual([])
 })
 
-// Task 6 adds the tabs; remove fixme then.
-test.fixme('a second instance opens a tab in the existing window', async () => {
+test('a second instance opens a tab in the existing window', async () => {
   app = await electron.launch({ args: args() })
   const page = await app.firstWindow()
   await expect(page.getByRole('banner')).toBeVisible()
@@ -223,8 +221,7 @@ test.fixme('a second instance opens a tab in the existing window', async () => {
   expect(app.windows()).toHaveLength(1)
 })
 
-// Task 6 adds the recents list on Home; remove fixme then.
-test.fixme('a recent whose file was deleted shows an error toast and is removed', async () => {
+test('a recent whose file was deleted shows an error toast and is removed', async () => {
   app = await electron.launch({ args: args() })
   const page = await app.firstWindow()
   const path = await makePdf('gone.pdf')
@@ -232,6 +229,7 @@ test.fixme('a recent whose file was deleted shows an error toast and is removed'
   rmSync(path)
   await page.reload()
   await page.getByRole('button', { name: /gone\.pdf/ }).click()
-  await expect(page.getByText('gone.pdf no longer exists.')).toBeVisible()
+  // The toast also announces itself to screen readers, so look at the visible one.
+  await expect(page.locator('[data-toast-message]')).toHaveText(/gone\.pdf no longer exists\./)
   await expect(page.getByRole('button', { name: /gone\.pdf/ })).toHaveCount(0)
 })

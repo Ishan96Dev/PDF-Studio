@@ -68,6 +68,20 @@
   --dialog-width: 440px;
   --palette-width: 560px;
   --palette-offset: 14vh;
+  --rail-width: 72px;
+  --side-width: 240px;
+  --tabbar-height: 44px;
+  --statusbar-height: 40px;
+  --tab-max-width: 240px;
+  --home-width: 880px;
+  --tile-size: 56px;
+  --tile-icon-size: 24px;
+  /* Behind the page, a step away from the surfaces around it. */
+  --stage: color-mix(in srgb, var(--text) 5%, var(--bg));
+  /* A document page is paper whatever the theme. */
+  --paper: #FFFFFF;
+  --shadow-page: 0 1px 3px rgb(0 0 0 / 14%), 0 8px 24px rgb(0 0 0 / 12%);
+  --z-drop: 300;
   --z-overlay: 100;
   --z-toast: 200;
 
@@ -75,6 +89,8 @@
   --font-size-title: 12px;
   --font-size-body: 14px;
   --font-size-small: 12px;
+  --font-size-heading: 16px;
+  --font-size-display: 28px;
   --font-weight-control: 500;
   --font-weight-title: 600;
 

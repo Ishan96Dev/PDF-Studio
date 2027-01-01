@@ -1,0 +1,39 @@
+.rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  box-sizing: border-box;
+  width: var(--rail-width);
+  padding: var(--s3) var(--s2);
+  border-right: var(--border-width) solid var(--border);
+  background: var(--surface);
+}
+
+.task {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s1);
+  align-self: stretch;
+  padding: var(--s2) 0;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-title);
+}
+
+.task svg {
+  width: var(--s5);
+  height: var(--s5);
+}
+
+@media (forced-colors: active) {
+  .task {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

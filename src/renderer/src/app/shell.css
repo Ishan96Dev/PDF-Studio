@@ -36,9 +36,35 @@ body {
   transition: background-color var(--duration);
 }
 
+.content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .canvas {
+  flex: 1;
   min-height: 0;
   overflow: auto;
   background-image: var(--pattern-image);
   background-size: var(--pattern-size);
+}
+
+.title-name {
+  flex: 1;
+}
+
+/* Buttons in the title bar must be clickable, not drag the window. */
+.title-actions {
+  display: flex;
+  gap: var(--s1);
+  padding-inline-end: var(--s2);
+  app-region: no-drag;
+}
+
+/* Smaller than a toolbar button, so the focus ring fits inside the bar.
+   Repeated to outrank IconButton's own size. */
+.title-actions > button.title-button {
+  width: calc(var(--control-height) - var(--s2));
+  height: calc(var(--control-height) - var(--s2));
 }

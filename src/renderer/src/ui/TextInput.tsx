@@ -7,13 +7,15 @@ export function TextInput({
   value,
   onChange,
   error,
-  disabled
+  disabled,
+  type = 'text'
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   error?: string
   disabled?: boolean
+  type?: 'text' | 'password'
 }) {
   const id = useId()
   return (
@@ -21,7 +23,7 @@ export function TextInput({
       <div className={styles.box}>
         <input
           id={id}
-          type="text"
+          type={type}
           className={styles.input}
           value={value}
           onChange={(e) => onChange(e.target.value)}

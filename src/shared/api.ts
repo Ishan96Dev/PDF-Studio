@@ -23,6 +23,8 @@ export interface StudioApi {
   openDropped(files: File[]): Promise<OpenedFile[]>
   openRecent(path: string): Promise<OpenedFile>
   listRecents(): Promise<RecentFile[]>
+  // Drops a file that turned out not to be a readable PDF. Reads nothing.
+  removeRecent(path: string): Promise<void>
   // Files from "Open with". Returns a function that stops listening.
   onOpenFiles(cb: (files: OpenedFile[]) => void): () => void
   // Files that could not be opened, from any route except openRecent, which rejects.

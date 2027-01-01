@@ -58,6 +58,7 @@ const studio: StudioApi = {
   },
   openRecent: (path) => invoke('files:openRecent', path),
   listRecents: () => invoke('files:listRecents'),
+  removeRecent: (path) => invoke('files:removeRecent', path),
   onOpenFiles: (cb) => {
     const unsubscribe = openedFiles.subscribe(cb)
     takeQueued()

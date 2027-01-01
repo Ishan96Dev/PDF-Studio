@@ -1,7 +1,8 @@
 .viewport {
   position: fixed;
   right: var(--s4);
-  bottom: var(--s4);
+  /* Clear of the workspace's bottom bar. */
+  bottom: calc(var(--statusbar-height) + var(--s2));
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;

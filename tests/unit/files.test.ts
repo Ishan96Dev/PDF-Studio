@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openPaths, openRecent, pdfPathsFromArgv, queueFiles, takeQueued } from '../../src/main/files'
+import { openPaths, openRecent, pdfPathsFromArgv, queueFiles, removeRecent, takeQueued } from '../../src/main/files'
 import { addRecent, readRecents, writeRecents } from '../../src/main/recents'
 
 let dir: string
@@ -171,5 +171,21 @@ describe('queued files', () => {
     queueFiles(['C:\\b.pdf'])
     expect(takeQueued()).toEqual(['C:\\a.pdf', 'C:\\b.pdf'])
     expect(takeQueued()).toEqual([])
+  })
+})
+
+describe('removeRecent', () => {
+  it('drops only the named path, whatever its letter case, and leaves the file', async () => {
+    const path = pdf('a.pdf')
+    await openPaths([path, pdf('b.pdf')], recents, 1)
+    removeRecent(path.toUpperCase(), recents)
+    expect(readRecents(recents).map((r) => r.name)).toEqual(['b.pdf'])
+    expect(readFileSync(path, 'utf8')).toBe('%PDF-1.4')
+  })
+
+  it('ignores anything that is not a listed path', async () => {
+    await openPaths([pdf('a.pdf')], recents, 1)
+    for (const value of [undefined, 5, {}, 'C:\\other.pdf']) removeRecent(value, recents)
+    expect(readRecents(recents).map((r) => r.name)).toEqual(['a.pdf'])
   })
 })

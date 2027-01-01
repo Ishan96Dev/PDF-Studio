@@ -74,6 +74,14 @@ export async function openPaths(paths: string[], recentsFile: string, now: numbe
   return result
 }
 
+// Only ever removes from the list: for a file that turned out not to be a PDF.
+export function removeRecent(path: unknown, recentsFile: string): void {
+  if (typeof path !== 'string') return
+  const list = readRecents(recentsFile)
+  const rest = list.filter((recent) => !samePath(recent.path, path))
+  if (rest.length < list.length) saveRecents(recentsFile, rest)
+}
+
 // The page may only name a path that is already in the list.
 export async function openRecent(path: unknown, recentsFile: string, now: number): Promise<OpenedFile> {
   const recent =
