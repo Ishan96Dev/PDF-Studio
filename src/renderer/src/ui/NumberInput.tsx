@@ -28,13 +28,17 @@ export function NumberInput({
     const clamped = Math.min(max, Math.max(min, Number(next.toFixed(10))))
     if (clamped !== value) onChange(clamped)
   }
+  const parse = (text: string | null): number | undefined =>
+    text?.trim() && Number.isFinite(Number(text)) ? Number(text) : undefined
   const draft = useDraft(String(value), (text) => {
-    const typed = Number(text)
-    if (text.trim() && Number.isFinite(typed)) set(typed)
+    const typed = parse(text)
+    if (typed !== undefined) set(typed)
   })
+  // Steps from what is on screen, so typed but uncommitted text is not lost.
   const stepBy = (direction: 1 | -1): void => {
+    const from = parse(draft.text) ?? value
     draft.reset()
-    set(value + direction * step)
+    set(from + direction * step)
   }
 
   const stepper = (direction: 1 | -1, verb: string, atLimit: boolean, Icon: typeof Plus) => (

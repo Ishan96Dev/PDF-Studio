@@ -208,6 +208,29 @@ describe('NumberInput', () => {
   })
 })
 
+describe('NumberInput with uncommitted text', () => {
+  it.each([
+    ['{ArrowUp}', 8],
+    ['{ArrowDown}', 6]
+  ])('%s steps from the typed value', async (key, expected) => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const input = number(onChange)
+    await user.clear(input)
+    await user.type(input, `7${key}`)
+    expect(onChange.mock.calls).toEqual([[expected]])
+    expect(input.value).toBe(String(expected))
+  })
+
+  it('steps from the current value when the text is not a number', async () => {
+    const user = userEvent.setup()
+    const input = number(vi.fn())
+    await user.clear(input)
+    await user.type(input, 'abc{ArrowUp}')
+    expect(input.value).toBe('6')
+  })
+})
+
 describe('ColorPicker hex field', () => {
   it('normalises a valid hex and flags an invalid one', async () => {
     const user = userEvent.setup()
@@ -222,6 +245,17 @@ describe('ColorPicker hex field', () => {
     await user.type(hex, '1a2b3c{Enter}')
     expect(onChange.mock.calls).toEqual([['#1A2B3C']])
     expect(hex.hasAttribute('aria-invalid')).toBe(false)
+  })
+
+  it.each(['Escape', 'swatch'])('an error dropped by %s does not return on the next keystroke', async (how) => {
+    const user = userEvent.setup()
+    render(<ColorPicker label="Ink" value="#C2412D" onChange={() => {}} swatches={swatches} />)
+    const hex = screen.getByRole('textbox')
+    await user.type(hex, 'zz{Enter}')
+    if (how === 'Escape') await user.keyboard('{Escape}')
+    else await user.click(screen.getByRole('radio', { name: '#0F766E' }))
+    await user.type(hex, '1')
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('Escape drops an invalid entry and its error', async () => {

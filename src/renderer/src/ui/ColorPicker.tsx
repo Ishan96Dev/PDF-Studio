@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react'
 import { RadioGroup } from 'radix-ui'
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { contrast } from '../theme/theme'
 import styles from './ColorPicker.module.css'
 import field from './Field.module.css'
@@ -21,17 +21,14 @@ export function ColorPicker({
   disabled?: boolean
 }) {
   const id = useId()
-  const [invalid, setInvalid] = useState(false)
   const draft = useDraft(value, (text) => {
     const digits = /^#?([0-9a-f]{6})$/i.exec(text.trim())?.[1]
-    setInvalid(!digits)
     if (!digits) return false
     const hex = `#${digits.toUpperCase()}`
     if (hex !== value.toUpperCase()) onChange(hex)
     return true
   })
-  // Dropping the typed text (Escape or a swatch) drops its error with it.
-  const error = invalid && draft.dirty ? 'Enter a colour such as #1A2B3C' : undefined
+  const error = draft.rejected ? 'Enter a colour such as #1A2B3C' : undefined
   const selected = swatches.find((swatch) => swatch.toLowerCase() === value.toLowerCase()) ?? ''
 
   return (

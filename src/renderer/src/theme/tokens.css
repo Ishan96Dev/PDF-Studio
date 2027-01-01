@@ -26,6 +26,7 @@
   --accent-hover: color-mix(in srgb, var(--accent) 88%, var(--text));
   --accent-pressed: color-mix(in srgb, var(--accent) 76%, var(--text));
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --accent-soft-hover: color-mix(in srgb, var(--accent) 22%, transparent);
   --shadow: 0 1px 2px rgb(0 0 0 / 16%);
 
   --s1: 4px;

@@ -71,3 +71,10 @@
   border-radius: var(--radius-full);
   background: var(--accent);
 }
+
+/* Contrast themes drop author backgrounds, which is all the dot is made of. */
+@media (forced-colors: active) {
+  .dot {
+    background: Highlight;
+  }
+}

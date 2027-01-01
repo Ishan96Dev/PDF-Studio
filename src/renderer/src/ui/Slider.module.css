@@ -81,3 +81,14 @@
   outline: var(--focus-width) solid var(--accent);
   outline-offset: var(--focus-offset);
 }
+
+/* Contrast themes drop author backgrounds, which is all these are made of. */
+@media (forced-colors: active) {
+  .track {
+    background: GrayText;
+  }
+
+  .range {
+    background: Highlight;
+  }
+}

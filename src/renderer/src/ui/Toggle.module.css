@@ -80,3 +80,18 @@
 .track:enabled:active .thumb[data-state='checked'] {
   transform: translateX(calc(var(--switch-width) - var(--s4) - 6 * var(--border-width)));
 }
+
+/* Contrast themes drop author backgrounds, which is all the thumb is made of. */
+@media (forced-colors: active) {
+  .thumb {
+    background: CanvasText;
+  }
+
+  .track[data-state='checked'] {
+    background: Highlight !important;
+  }
+
+  .thumb[data-state='checked'] {
+    background: HighlightText;
+  }
+}

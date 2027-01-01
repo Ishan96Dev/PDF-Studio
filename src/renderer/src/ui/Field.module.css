@@ -50,6 +50,8 @@
 }
 
 .box:focus-within {
+  /* Invisible here; contrast themes drop the shadow and show this instead. */
+  outline: var(--focus-width) solid transparent;
   border-color: var(--accent);
   box-shadow: 0 0 0 var(--focus-width) var(--accent);
 }

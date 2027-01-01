@@ -31,6 +31,11 @@
   color: var(--accent);
 }
 
+.button[aria-pressed='true']:enabled:hover,
+.button[aria-pressed='true']:enabled:active {
+  background: var(--accent-soft-hover);
+}
+
 .button:focus-visible {
   outline: var(--focus-width) solid var(--accent);
   outline-offset: var(--focus-offset);
@@ -48,4 +53,13 @@
 .icon svg {
   width: var(--icon-size);
   height: var(--icon-size);
+}
+
+/* Contrast themes replace author colours, so state uses system colours. */
+@media (forced-colors: active) {
+  .button[aria-pressed='true'] {
+    background: Highlight !important;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
 }

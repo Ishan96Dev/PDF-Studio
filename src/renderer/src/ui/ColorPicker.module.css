@@ -79,3 +79,22 @@
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
+
+/* The swatch colour is the content, so contrast themes must not replace it. */
+@media (forced-colors: active) {
+  .swatch {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+  }
+
+  /* The selection ring is a shadow, which contrast themes drop. */
+  .swatch[data-state='checked'] {
+    outline: var(--focus-width) solid Highlight;
+    outline-offset: var(--focus-offset);
+  }
+
+  .swatch:focus-visible {
+    outline: var(--focus-width) solid CanvasText;
+    outline-offset: var(--s1);
+  }
+}
