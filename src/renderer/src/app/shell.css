@@ -10,6 +10,8 @@ body {
 .app {
   display: grid;
   grid-template-rows: var(--title-bar-height) 1fr;
+  /* Never wider than the window, however much the tabs hold. */
+  grid-template-columns: minmax(0, 1fr);
   height: 100vh;
 }
 

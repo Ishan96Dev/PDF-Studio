@@ -5,15 +5,26 @@
   gap: var(--s1);
   box-sizing: border-box;
   height: var(--tabbar-height);
-  padding: 0 var(--s3);
+  padding-right: var(--s3);
   border-bottom: var(--border-width) solid var(--border);
   background: var(--surface);
 }
 
+.home {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--rail-width);
+  padding-right: var(--border-width);
+  margin-right: calc(-1 * var(--s1));
+}
+
 .divider {
+  flex: none;
   width: var(--border-width);
   height: var(--s5);
-  margin: 0 var(--s1);
+  margin-right: var(--s1);
   background: var(--border);
 }
 
@@ -31,9 +42,14 @@
   display: flex;
   flex: 0 1 var(--tab-max-width);
   align-items: center;
+  box-sizing: border-box;
   min-width: calc(var(--tab-max-width) / 2);
+  height: var(--tab-height);
   padding-right: var(--s1);
-  border: var(--border-width) solid transparent;
+  /* Every tab has an edge, so each close button plainly belongs to one. An
+     outline, so it takes nothing from the height. */
+  outline: var(--border-width) solid var(--border);
+  outline-offset: calc(-1 * var(--border-width));
   border-radius: var(--radius-md);
   color: var(--text-muted);
   transition:
@@ -47,7 +63,7 @@
 }
 
 .item[data-active] {
-  border-color: var(--border);
+  outline-color: var(--border-strong);
   background: var(--bg);
   color: var(--text);
 }
@@ -58,7 +74,7 @@
   align-items: center;
   gap: var(--s2);
   min-width: 0;
-  height: calc(var(--control-height) - var(--s1));
+  height: 100%;
   padding: 0 var(--s2) 0 var(--s3);
   border: 0;
   border-radius: var(--radius-md);
@@ -99,6 +115,6 @@
 
 @media (forced-colors: active) {
   .item[data-active] {
-    border-color: Highlight;
+    outline-color: Highlight;
   }
 }

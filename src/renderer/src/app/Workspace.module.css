@@ -145,7 +145,3 @@
 .position {
   flex: 1;
 }
-
-.size {
-  color: var(--text-muted);
-}

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { UNREADABLE, useRecents, useSessions } from '../../src/renderer/src/doc/session'
+import { UNREADABLE, useLoading, usePasswordPrompt, useRecents, useSessions } from '../../src/renderer/src/doc/session'
 import type { OpenedFile } from '../../src/shared/api'
 
 const { load, toast, Cancelled } = vi.hoisted(() => ({
@@ -13,6 +13,19 @@ vi.mock('../../src/renderer/src/ui/Toast', () => ({ toast }))
 
 const destroy = vi.fn(async () => {})
 const doc = () => ({ numPages: 3, loadingTask: { destroy }, getPage: async () => ({}) })
+const invalid = () => Object.assign(new Error('Invalid PDF structure.'), { name: 'InvalidPDFException' })
+const prompt = () => usePasswordPrompt.getState().request
+// Stands for PDF.js with a locked file: asks, then opens or waits to be stopped.
+const locked =
+  (opens = true) =>
+  async (_data: Uint8Array, ask: (retry: boolean) => Promise<string | null>, signal: AbortSignal) => {
+    if ((await ask(false)) === null) throw new Cancelled()
+    if (opens) return doc()
+    return new Promise((_, reject) => {
+      if (signal.aborted) reject(new Cancelled())
+      signal.addEventListener('abort', () => reject(new Cancelled()))
+    })
+  }
 const file = (path: string): OpenedFile => ({ path, name: path.split('\\').pop()!, size: 10, data: new Uint8Array(10) })
 const removeRecent = vi.fn(async () => {})
 const state = () => useSessions.getState()
@@ -23,7 +36,7 @@ beforeEach(() => {
   load.mockImplementation(async () => doc())
   vi.stubGlobal('window', { studio: { removeRecent, listRecents: async () => [] } })
   useSessions.setState({ sessions: [], activeId: null })
-  useRecents.setState({ items: [] })
+  useRecents.setState({ items: [], refresh: async () => {} })
 })
 
 describe('sessions', () => {
@@ -62,7 +75,7 @@ describe('sessions', () => {
 
   it('reports an unreadable file, adds no tab and drops it from recents', async () => {
     await state().open(file('C:\\a.pdf'))
-    load.mockRejectedValueOnce(new Error('Invalid PDF structure.'))
+    load.mockRejectedValueOnce(invalid())
     await state().open(file('C:\\bad.pdf'))
     expect(UNREADABLE).toBe("This file isn't a readable PDF.")
     expect(toast).toHaveBeenCalledWith(UNREADABLE, 'error')
@@ -72,8 +85,80 @@ describe('sessions', () => {
   })
 
   it('treats a document whose first page cannot be read as unreadable', async () => {
-    load.mockResolvedValueOnce({ ...doc(), getPage: async () => Promise.reject(new Error('bad page')) })
+    load.mockResolvedValueOnce({ ...doc(), getPage: async () => Promise.reject(invalid()) })
     await state().open(file('C:\\bad.pdf'))
+    expect(paths()).toEqual([])
+    expect(destroy).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the recent when the failure is not the file being invalid', async () => {
+    load.mockRejectedValueOnce(new Error('Setting up fake worker failed'))
+    await state().open(file('C:\\a.pdf'))
+    expect(toast).toHaveBeenCalledWith("a.pdf couldn't be opened.", 'error')
+    expect(removeRecent).not.toHaveBeenCalled()
+    expect(paths()).toEqual([])
+  })
+
+  it('opens a file again after it is closed, even while the recents are still refreshing', async () => {
+    useRecents.setState({ refresh: () => new Promise<void>(() => {}) })
+    void state().open(file('C:\\a.pdf'))
+    await vi.waitFor(() => expect(paths()).toHaveLength(1))
+    state().close(state().sessions[0].id)
+    void state().open(file('C:\\a.pdf'))
+    await vi.waitFor(() => expect(paths()).toHaveLength(1))
+  })
+
+  it('names the files being loaded until each is done', async () => {
+    let finish!: (value: unknown) => void
+    load.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    const opening = state().open(file('C:\\a.pdf'))
+    expect(useLoading.getState().files.map((f) => f.name)).toEqual(['a.pdf'])
+    finish(doc())
+    await opening
+    expect(useLoading.getState().files).toEqual([])
+  })
+
+  it('asks for two locked files one after the other', async () => {
+    load.mockImplementation(locked())
+    const both = Promise.all([state().open(file('C:\\a.pdf')), state().open(file('C:\\b.pdf'))])
+    await vi.waitFor(() => expect(prompt()?.name).toBe('a.pdf'))
+    prompt()!.answer('studio')
+    await vi.waitFor(() => expect(prompt()?.name).toBe('b.pdf'))
+    expect(prompt()!.checking).toBe(false)
+    prompt()!.answer('studio')
+    await both
+    expect(paths()).toEqual(['C:\\a.pdf', 'C:\\b.pdf'])
+    expect(prompt()).toBeNull()
+  })
+
+  it('can be cancelled while the password is being checked', async () => {
+    load.mockImplementation(locked(false))
+    const opening = state().open(file('C:\\a.pdf'))
+    await vi.waitFor(() => expect(prompt()).not.toBeNull())
+    prompt()!.answer('studio')
+    expect(prompt()!.checking).toBe(true)
+    prompt()!.cancel()
+    await opening
+    expect(prompt()).toBeNull()
+    expect(paths()).toEqual([])
+    expect(toast).not.toHaveBeenCalled()
+    expect(removeRecent).not.toHaveBeenCalled()
+  })
+
+  it('adds no tab when the document arrives after Cancel', async () => {
+    let finish!: () => void
+    load.mockImplementation(async (_data, ask: (retry: boolean) => Promise<string | null>) => {
+      await ask(false)
+      await new Promise<void>((resolve) => (finish = resolve))
+      return doc()
+    })
+    const opening = state().open(file('C:\\a.pdf'))
+    await vi.waitFor(() => expect(prompt()).not.toBeNull())
+    prompt()!.answer('studio')
+    await vi.waitFor(() => expect(finish).toBeDefined())
+    prompt()!.cancel()
+    finish()
+    await opening
     expect(paths()).toEqual([])
     expect(destroy).toHaveBeenCalledTimes(1)
   })

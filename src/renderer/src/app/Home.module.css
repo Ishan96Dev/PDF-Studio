@@ -88,10 +88,11 @@
 .keys kbd {
   min-width: var(--s6);
   padding: var(--border-width) var(--s2);
-  border: var(--border-width) solid var(--border);
+  border: var(--border-width) solid var(--border-strong);
   border-radius: var(--radius-sm);
   box-sizing: border-box;
-  color: var(--text-muted);
+  background: var(--bg);
+  color: var(--text);
   font-family: var(--font);
   font-size: var(--font-size-small);
   text-align: center;

@@ -8,7 +8,8 @@ const bundled = (folder: string): string => new URL(`pdfjs/${folder}/`, document
 
 export async function loadPdf(
   data: Uint8Array,
-  askPassword: (retry: boolean) => Promise<string | null>
+  askPassword: (retry: boolean) => Promise<string | null>,
+  signal?: AbortSignal
 ): Promise<PDFDocumentProxy> {
   // Our own worker, one per document. Left to itself PDF.js would wrap the
   // script in a blob: URL for a file:// page, which the CSP refuses.
@@ -43,10 +44,20 @@ export async function loadPdf(
     })
   }
 
+  // Two ways the task may never settle: the user gives up, or the worker never starts.
+  const stopped = new Promise<never>((_, reject) => {
+    signal?.addEventListener('abort', () => reject(new PasswordCancelled()))
+    port.addEventListener('error', () => {
+      port.terminate()
+      reject(new Error('The PDF engine failed to start.'))
+    })
+  })
+
   try {
-    return await task.promise
+    return await Promise.race([task.promise, stopped])
   } catch (error) {
-    await task.destroy().catch(console.error)
-    throw cancelled ? new PasswordCancelled() : error
+    // Not awaited: a worker that has failed would never answer.
+    void task.destroy().catch(console.error)
+    throw cancelled || signal?.aborted ? new PasswordCancelled() : error
   }
 }

@@ -1,5 +1,5 @@
 import { FileText, House, Plus, X } from 'lucide-react'
-import type { KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type WheelEvent } from 'react'
 import { useSessions } from '../doc/session'
 import { IconButton } from '../ui'
 import { openFiles, showDocument, showHome } from './commands'
@@ -7,6 +7,29 @@ import styles from './TabBar.module.css'
 
 export function TabBar() {
   const { sessions, activeId, close } = useSessions()
+
+  const strip = useRef<HTMLDivElement>(null)
+
+  // With many files the tabs scroll; the active one must not be left outside.
+  // A block, not an expression: newer Chromium returns a promise from
+  // scrollIntoView, which React would take for a clean-up function.
+  const showActive = (): void => {
+    strip.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+  useLayoutEffect(showActive, [activeId, sessions.length])
+
+  // Also when the window narrows. Watched once, so it never undoes a scroll
+  // that follows a change of tab.
+  useEffect(() => {
+    const resized = new ResizeObserver(showActive)
+    resized.observe(strip.current!)
+    return () => resized.disconnect()
+  }, [])
+
+  // A mouse wheel turns up and down; the tabs run sideways.
+  const onWheel = (event: WheelEvent<HTMLDivElement>): void => {
+    if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) event.currentTarget.scrollLeft += event.deltaY
+  }
 
   // Arrows move between tabs, Delete closes, as in any tab list.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>, at: number): void => {
@@ -24,9 +47,12 @@ export function TabBar() {
 
   return (
     <nav className={styles.bar} aria-label="Documents">
-      <IconButton label="Home" icon={<House />} pressed={activeId === null} onClick={showHome} />
+      {/* As wide as the task rail below, so their centres line up. */}
+      <div className={styles.home}>
+        <IconButton label="Home" icon={<House />} pressed={activeId === null} onClick={showHome} />
+      </div>
       <span className={styles.divider} />
-      <div className={styles.tabs} role="tablist" aria-label="Open documents">
+      <div ref={strip} className={styles.tabs} role="tablist" aria-label="Open documents" onWheel={onWheel}>
         {sessions.map((session, at) => (
           <div
             key={session.id}

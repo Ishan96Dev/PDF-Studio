@@ -38,7 +38,11 @@ export const useRecents = create<{ items: RecentFile[]; refresh(): Promise<void>
 export type PasswordRequest = {
   name: string
   retry: boolean
-  answer(password: string | null): void
+  // A password has been given and is being tried.
+  checking: boolean
+  answer(password: string): void
+  // Gives up on the file, even while a password is being tried.
+  cancel(): void
 }
 
 export const usePasswordPrompt = create<{ request: PasswordRequest | null }>(() => ({ request: null }))
@@ -57,6 +61,9 @@ function claimDialog(): Promise<() => void> {
   })
 }
 
+// The files being read and parsed, for the progress indicator.
+export const useLoading = create<{ files: { id: number; name: string }[] }>(() => ({ files: [] }))
+
 // Windows paths are not case-sensitive.
 const key = (path: string): string => path.toLowerCase()
 
@@ -71,25 +78,52 @@ export const useSessions = create<Sessions>((set, get) => {
   const load = async (file: OpenedFile): Promise<void> => {
     let doc: PDFDocumentProxy | undefined
     let leaveDialog: (() => void) | undefined
+    const stop = new AbortController()
     // The dialog stays up between tries, so it does not blink on a wrong password.
     const askPassword = async (retry: boolean): Promise<string | null> => {
       leaveDialog ??= await claimDialog()
-      return new Promise((answer) => usePasswordPrompt.setState({ request: { name: file.name, retry, answer } }))
+      return new Promise((resolve) => {
+        const request: PasswordRequest = {
+          name: file.name,
+          retry,
+          checking: false,
+          answer: (password) => {
+            usePasswordPrompt.setState({ request: { ...request, checking: true } })
+            resolve(password)
+          },
+          cancel: () => {
+            stop.abort()
+            usePasswordPrompt.setState({ request: null })
+            resolve(null)
+          }
+        }
+        usePasswordPrompt.setState({ request })
+      })
     }
+    const progress = { id: ++lastId, name: file.name }
+    useLoading.setState(({ files }) => ({ files: [...files, progress] }))
     try {
-      doc = await loadPdf(file.data, askPassword)
+      doc = await loadPdf(file.data, askPassword, stop.signal)
       // A file can have a sound index and pages that cannot be read.
       await doc.getPage(1)
+      // Cancelled just as it arrived.
+      if (stop.signal.aborted) throw new PasswordCancelled()
     } catch (error) {
       if (doc) release(doc)
       if (error instanceof PasswordCancelled) return
       console.error(error)
+      // Only PDF.js saying so makes it a bad file. Anything else may be our fault.
+      if ((error as Error).name !== 'InvalidPDFException') {
+        toast(`${file.name} couldn't be opened.`, 'error')
+        return
+      }
       toast(UNREADABLE, 'error')
       // The main process listed it before anything had looked inside.
       await window.studio.removeRecent(file.path)
       return
     } finally {
       leaveDialog?.()
+      useLoading.setState(({ files }) => ({ files: files.filter((f) => f !== progress) }))
     }
     const session: Session = {
       id: `doc-${++lastId}`,
@@ -118,9 +152,11 @@ export const useSessions = create<Sessions>((set, get) => {
       if (open) return set({ activeId: open.id })
       let pending = loading.get(id)
       if (!pending) {
+        // Forgotten as soon as it is loaded, so a tab closed during the refresh
+        // can be opened again.
         pending = load(file)
-          .then(() => useRecents.getState().refresh())
           .finally(() => loading.delete(id))
+          .then(() => useRecents.getState().refresh())
         loading.set(id, pending)
       }
       return pending

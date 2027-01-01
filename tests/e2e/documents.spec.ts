@@ -247,3 +247,79 @@ test('the side panels collapse below 1200 px and can be shown again', async () =
   await size(1400)
   await expect(actions).toBeVisible()
 })
+
+const box = (selector: string) =>
+  page.locator(selector).first().evaluate((el) => {
+    const { left, right, width, height } = el.getBoundingClientRect()
+    return { left, right, width, height, centre: left + width / 2 }
+  })
+
+test('with many files the active tab is kept in view and the wheel scrolls the tabs', async () => {
+  const files = []
+  for (let i = 1; i <= 12; i++) files.push(await fixtures.scanned(dir, `meter reading ${i}.pdf`))
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1024, 700))
+  await open(...files)
+  await expect(tabs()).toHaveCount(12)
+  const list = page.getByRole('tablist', { name: 'Open documents' })
+  const inView = (name: string) =>
+    tab(name).evaluate((el) => {
+      const item = el.parentElement!.getBoundingClientRect()
+      const view = el.closest('[role="tablist"]')!.getBoundingClientRect()
+      return item.left >= view.left - 1 && item.right <= view.right + 1
+    })
+  await expect.poll(() => inView('meter reading 12.pdf')).toBe(true)
+  // The tabs scroll; the page itself must not grow wider than the window.
+  expect(await page.evaluate(() => document.querySelector('.app')!.scrollWidth <= window.innerWidth)).toBe(true)
+  await list.hover()
+  await page.mouse.wheel(0, -4000)
+  await expect.poll(() => list.evaluate((el) => el.scrollLeft)).toBe(0)
+  await tab('meter reading 1.pdf').click()
+  await page.mouse.wheel(0, 4000)
+  await expect.poll(() => inView('meter reading 1.pdf')).toBe(false)
+  // Selecting from elsewhere brings the tab into view.
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox').fill('meter reading 12.pdf')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => inView('meter reading 12.pdf')).toBe(true)
+})
+
+test('two locked files opened at once are asked for in turn', async () => {
+  await open(await fixtures.locked(dir, 'first.pdf'), await fixtures.locked(dir, 'second.pdf'))
+  const dialog = page.getByRole('dialog', { name: 'Password required' })
+  for (const name of ['first.pdf', 'second.pdf']) {
+    await expect(dialog).toContainText(name)
+    await dialog.getByLabel('Password', { exact: true }).fill(LOCKED_PASSWORD)
+    await dialog.getByLabel('Password', { exact: true }).press('Enter')
+  }
+  await expect(dialog).toBeHidden()
+  await expect(tabs()).toHaveText(['first.pdf', 'second.pdf'])
+})
+
+test('controls line up', async () => {
+  await open(await fixtures.lease(dir))
+  await expect.poll(hasInk).toBe(true)
+  const home = await box('nav[aria-label="Documents"] button[aria-label="Home"]')
+  const rail = await box('nav[aria-label="Tasks"] [aria-current="page"]')
+  expect(Math.abs(home.centre - rail.centre)).toBeLessThanOrEqual(1)
+  // The size is shown once.
+  await expect(page.getByText(/^\d+ KB$/)).toHaveCount(1)
+  for (const density of ['comfortable', 'compact']) {
+    await page.evaluate((value) => (document.documentElement.dataset.density = value), density)
+    expect((await box('[role="tab"]')).height % 4).toBe(0)
+    expect((await box('[role="tablist"] > div')).height % 4).toBe(0)
+  }
+
+  await page.getByRole('button', { name: 'Appearance' }).first().click()
+  await page.waitForTimeout(500)
+  const cross = await box('[role="dialog"] button[aria-label="Close"] svg path')
+  const done = await box('[role="dialog"] footer button')
+  expect(Math.abs(cross.right - done.right)).toBeLessThanOrEqual(1)
+})
+
+test('the password field fills its dialog', async () => {
+  await open(await fixtures.locked(dir))
+  await expect(page.getByRole('dialog')).toBeVisible()
+  const field = await box('[role="dialog"] input')
+  const form = await box('[role="dialog"] form')
+  expect(form.width - field.width).toBeLessThanOrEqual(2)
+})

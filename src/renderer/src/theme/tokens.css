@@ -71,6 +71,7 @@
   --rail-width: 72px;
   --side-width: 240px;
   --tabbar-height: 44px;
+  --tab-height: 32px;
   --statusbar-height: 40px;
   --tab-max-width: 240px;
   --home-width: 880px;
@@ -182,6 +183,7 @@
 :root[data-density='compact'] {
   --control-height: 30px;
   --day-size: 36px;
+  --tab-height: 28px;
   --control-padding: var(--s2);
   --font-size-body: 13px;
 }

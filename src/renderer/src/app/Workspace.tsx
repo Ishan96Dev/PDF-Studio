@@ -141,7 +141,6 @@ export function Workspace({ session }: { session: Session }) {
           <span className={styles.position}>
             Page {session.page} of {session.doc.numPages}
           </span>
-          <span className={styles.size}>{fileSize(session.size)}</span>
           <IconButton
             label="Options"
             icon={<PanelRight />}

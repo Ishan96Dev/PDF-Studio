@@ -46,5 +46,7 @@
 .close {
   position: absolute;
   top: calc(var(--s6) + var(--s3) - var(--control-height) / 2);
-  right: var(--s4);
+  /* The cross itself, not its button, ends where the footer buttons do. The
+     drawing is inset by a quarter of the icon inside the centred icon. */
+  right: calc(var(--s6) - var(--control-height) / 2 + var(--icon-size) / 4);
 }

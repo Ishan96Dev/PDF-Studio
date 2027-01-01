@@ -5,6 +5,7 @@ import { AppearanceDialog } from './AppearanceDialog'
 import { openAll, useCommands, useShortcuts, useUi } from './commands'
 import { DropTarget } from './DropTarget'
 import { Home } from './Home'
+import { Loading } from './Loading'
 import { PasswordDialog } from './PasswordDialog'
 import { TabBar } from './TabBar'
 import { TitleBar } from './TitleBar'
@@ -75,6 +76,7 @@ export function App() {
         )}
       </div>
       <DropTarget />
+      <Loading />
       <CommandPalette open={palette} onClose={() => useUi.setState({ palette: false })} commands={commands} />
       <AppearanceDialog />
       <PasswordDialog />
