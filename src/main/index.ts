@@ -1,7 +1,8 @@
 import { app, BrowserWindow, Menu, nativeTheme, session, type TitleBarOverlay } from 'electron'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import tokensCss from '../renderer/src/theme/tokens.css?raw'
 import { themeTokens } from '../shared/tokens'
+import { pdfPathsFromArgv, queueFiles } from './files'
 import { registerIpc } from './ipc'
 
 // The native caption buttons are drawn outside the page, so they cannot use CSS
@@ -57,16 +58,38 @@ function createWindow(): void {
   }
 }
 
-void app.whenReady().then(() => {
-  // No menu: the default one offers reload and developer tools in the installed app.
-  if (app.isPackaged) Menu.setApplicationMenu(null)
-  // The app needs no web permissions (camera, notifications, and so on).
-  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) =>
-    callback(false)
-  )
-  session.defaultSession.setPermissionCheckHandler(() => false)
-  registerIpc()
-  createWindow()
-})
+// "Open with" while the app is running: the new process hands over and quits.
+function queueFromArgv(argv: string[], workingDirectory: string): void {
+  queueFiles(pdfPathsFromArgv(argv).map((path) => resolve(workingDirectory, path)))
+}
 
-app.on('window-all-closed', () => app.quit())
+function start(): void {
+  queueFromArgv(process.argv, process.cwd())
+
+  app.on('second-instance', (_event, argv, workingDirectory) => {
+    queueFromArgv(argv, workingDirectory)
+    // Before the window exists, the page takes the queue when it starts.
+    const [window] = BrowserWindow.getAllWindows()
+    if (!window) return
+    if (window.isMinimized()) window.restore()
+    window.focus()
+    window.webContents.send('files:queued')
+  })
+
+  void app.whenReady().then(() => {
+    // No menu: the default one offers reload and developer tools in the installed app.
+    if (app.isPackaged) Menu.setApplicationMenu(null)
+    // The app needs no web permissions (camera, notifications, and so on).
+    session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) =>
+      callback(false)
+    )
+    session.defaultSession.setPermissionCheckHandler(() => false)
+    registerIpc()
+    createWindow()
+  })
+
+  app.on('window-all-closed', () => app.quit())
+}
+
+if (app.requestSingleInstanceLock()) start()
+else app.quit()

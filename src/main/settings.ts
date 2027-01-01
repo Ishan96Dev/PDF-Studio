@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { readFileSync } from 'node:fs'
 import type { Appearance } from '../shared/api'
+import { writeJson } from './json'
 
 const OPTIONS: { [K in keyof Appearance]: readonly Appearance[K][] } = {
   mode: ['light', 'dark', 'system'],
@@ -44,9 +44,5 @@ export function readSettings(file: string): Appearance {
 }
 
 export function writeSettings(file: string, value: Appearance): void {
-  mkdirSync(dirname(file), { recursive: true })
-  // Write beside the file and rename, so a crash cannot leave half a file.
-  const temp = `${file}.tmp`
-  writeFileSync(temp, JSON.stringify(sanitize(value), null, 2))
-  renameSync(temp, file)
+  writeJson(file, sanitize(value))
 }
