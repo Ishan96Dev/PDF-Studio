@@ -1,3 +1,8 @@
 export function TitleBar() {
-  return <header className="title-bar">PDF Studio</header>
+  return (
+    <header className="title-bar">
+      <span className="title-mark" aria-hidden="true" />
+      PDF Studio
+    </header>
+  )
 }

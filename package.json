@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/renderer",
     "test": "vitest run",
     "e2e": "playwright test",
     "dist": "electron-vite build && electron-builder --win"

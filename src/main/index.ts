@@ -1,17 +1,20 @@
-import { app, BrowserWindow, Menu, nativeTheme, type TitleBarOverlay } from 'electron'
+import { app, BrowserWindow, Menu, nativeTheme, session, type TitleBarOverlay } from 'electron'
 import { join } from 'node:path'
-
-const TITLE_BAR_HEIGHT = 40
+import tokensCss from '../renderer/src/theme/tokens.css?raw'
+import { themeTokens } from '../shared/tokens'
+import { registerIpc } from './ipc'
 
 // The native caption buttons are drawn outside the page, so they cannot use CSS
-// tokens. Keep these in step with --surface and --text in app/shell.css.
+// variables. Their colours come from the same tokens file.
 function titleBarOverlay(): TitleBarOverlay {
-  const dark = nativeTheme.shouldUseDarkColors
+  const theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+  // The accent does not affect these colours.
+  const tokens = themeTokens(tokensCss, theme, 'coral')
   return {
-    color: dark ? '#1c1c1f' : '#f7f7f8',
-    symbolColor: dark ? '#f2f2f3' : '#1c1c1f',
+    color: tokens['--surface'],
+    symbolColor: tokens['--text'],
     // One pixel short, so the title bar's bottom border runs under the buttons.
-    height: TITLE_BAR_HEIGHT - 1
+    height: parseInt(tokens['--title-bar-height'], 10) - 1
   }
 }
 
@@ -36,7 +39,10 @@ function createWindow(): void {
 
   window.once('ready-to-show', () => window.show())
 
-  window.webContents.on('will-navigate', (event) => event.preventDefault())
+  // A reload navigates to the current URL and is allowed; anything else is not.
+  window.webContents.on('will-navigate', (event) => {
+    if (event.url !== window.webContents.getURL()) event.preventDefault()
+  })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 
   const syncOverlay = (): void => window.setTitleBarOverlay(titleBarOverlay())
@@ -54,6 +60,11 @@ function createWindow(): void {
 void app.whenReady().then(() => {
   // No menu: the default one offers reload and developer tools in the installed app.
   if (app.isPackaged) Menu.setApplicationMenu(null)
+  // The app needs no web permissions (camera, notifications, and so on).
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) =>
+    callback(false)
+  )
+  registerIpc()
   createWindow()
 })
 

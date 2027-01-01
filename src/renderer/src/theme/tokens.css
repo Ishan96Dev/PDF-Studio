@@ -1,0 +1,117 @@
+/* Every literal colour, size and radius lives here. The main process reads this
+   file too, to colour the native title bar buttons (see shared/tokens.ts). */
+:root {
+  color-scheme: light;
+
+  --bg: #FAF7F2;
+  --surface: #FFFFFF;
+  --text: #2B2A28;
+  --text-muted: #6B6862;
+  --border: #E9E3D9;
+  --pattern: #E4DDD0;
+  --grain: #EDE8DE;
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s7: 28px;
+  --s8: 32px;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --border-width: 1px;
+  --title-bar-height: 40px;
+  --control-height: 36px;
+
+  --font: "Segoe UI Variable", "Inter Variable", "Segoe UI", sans-serif;
+  --font-size-title: 12px;
+  --font-size-body: 14px;
+  --font-weight-title: 600;
+
+  --duration: 120ms;
+
+  --pattern-image: none;
+  --pattern-size: auto;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #1E1D1B;
+  --surface: #292826;
+  --text: #F2EEE7;
+  --text-muted: #ADA89F;
+  --border: #3B3935;
+  --pattern: #393733;
+  --grain: #2A2926;
+}
+
+:root[data-accent='coral'] {
+  --accent: #C2412D;
+  --on-accent: #FFFFFF;
+}
+
+:root[data-accent='teal'] {
+  --accent: #0F766E;
+  --on-accent: #FFFFFF;
+}
+
+:root[data-accent='violet'] {
+  --accent: #6D4BC4;
+  --on-accent: #FFFFFF;
+}
+
+:root[data-accent='amber'] {
+  --accent: #96580A;
+  --on-accent: #FFFFFF;
+}
+
+:root[data-theme='dark'][data-accent='coral'] {
+  --accent: #F27A66;
+  --on-accent: #1E1D1B;
+}
+
+:root[data-theme='dark'][data-accent='teal'] {
+  --accent: #4FC3B5;
+  --on-accent: #1E1D1B;
+}
+
+:root[data-theme='dark'][data-accent='violet'] {
+  --accent: #AE9AF2;
+  --on-accent: #1E1D1B;
+}
+
+:root[data-theme='dark'][data-accent='amber'] {
+  --accent: #E9A93F;
+  --on-accent: #1E1D1B;
+}
+
+:root[data-density='compact'] {
+  --control-height: 28px;
+  --font-size-body: 13px;
+}
+
+:root[data-bg='dots'] {
+  --pattern-image: radial-gradient(var(--pattern) 1px, transparent 1px);
+  --pattern-size: 16px 16px;
+}
+
+/* Specks repeating at unrelated pitches read as paper grain. */
+:root[data-bg='grain'] {
+  --pattern-image:
+    radial-gradient(circle at 20% 30%, var(--grain) 0.6px, transparent 1px),
+    radial-gradient(circle at 70% 60%, var(--grain) 0.6px, transparent 1px),
+    radial-gradient(circle at 40% 80%, var(--grain) 0.6px, transparent 1px);
+  --pattern-size: 11px 13px, 17px 7px, 5px 19px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration: 0ms;
+  }
+}

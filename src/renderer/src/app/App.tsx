@@ -4,7 +4,7 @@ export function App() {
   return (
     <div className="app">
       <TitleBar />
-      <main />
+      <main className="canvas" />
     </div>
   )
 }
