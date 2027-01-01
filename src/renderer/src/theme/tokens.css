@@ -11,6 +11,23 @@
   --pattern: #E4DDD0;
   --grain: #EDE8DE;
 
+  /* Coral until an accent is chosen. */
+  --accent: #C2412D;
+  --on-accent: #FFFFFF;
+
+  --danger: #B3261E;
+  /* Marks drawn on a colour swatch, by how dark the swatch is. */
+  --on-swatch-dark: #FFFFFF;
+  --on-swatch-light: #000000;
+  --border-strong: #8A857B;
+  /* Interaction shades follow the theme and accent on their own. */
+  --hover: color-mix(in srgb, var(--text) 6%, var(--surface));
+  --pressed: color-mix(in srgb, var(--text) 12%, var(--surface));
+  --accent-hover: color-mix(in srgb, var(--accent) 88%, var(--text));
+  --accent-pressed: color-mix(in srgb, var(--accent) 76%, var(--text));
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --shadow: 0 1px 2px rgb(0 0 0 / 16%);
+
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
@@ -27,10 +44,25 @@
   --border-width: 1px;
   --title-bar-height: 40px;
   --control-height: 36px;
+  --control-padding: var(--s3);
+  --radius-full: 999px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --disabled-opacity: 0.45;
+  --icon-size: 16px;
+  --check-size: 18px;
+  --switch-width: 36px;
+  --track-size: 4px;
+  --swatch-size: 24px;
+  --field-width: 240px;
+  --number-width: 64px;
+  --hex-width: 104px;
 
   --font: "Segoe UI Variable", "Inter Variable", "Segoe UI", sans-serif;
   --font-size-title: 12px;
   --font-size-body: 14px;
+  --font-size-small: 12px;
+  --font-weight-control: 500;
   --font-weight-title: 600;
 
   --duration: 120ms;
@@ -49,6 +81,30 @@
   --border: #3B3935;
   --pattern: #393733;
   --grain: #2A2926;
+
+  --danger: #FF8A80;
+  --border-strong: #7A766E;
+}
+
+/* Before the app has set data-theme, follow the system so nothing flashes
+   light. Must match the dark theme with the coral accent. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+
+    --bg: #1E1D1B;
+    --surface: #292826;
+    --text: #F2EEE7;
+    --text-muted: #ADA89F;
+    --border: #3B3935;
+    --pattern: #393733;
+    --grain: #2A2926;
+
+    --danger: #FF8A80;
+    --border-strong: #7A766E;
+    --accent: #F27A66;
+    --on-accent: #1E1D1B;
+  }
 }
 
 :root[data-accent='coral'] {
@@ -92,7 +148,8 @@
 }
 
 :root[data-density='compact'] {
-  --control-height: 28px;
+  --control-height: 30px;
+  --control-padding: var(--s2);
   --font-size-body: 13px;
 }
 

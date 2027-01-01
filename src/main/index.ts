@@ -64,6 +64,7 @@ void app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) =>
     callback(false)
   )
+  session.defaultSession.setPermissionCheckHandler(() => false)
   registerIpc()
   createWindow()
 })

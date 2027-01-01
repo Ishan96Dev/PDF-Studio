@@ -1,0 +1,142 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  width: var(--field-width);
+  max-width: 100%;
+}
+
+.label {
+  font-weight: var(--font-weight-control);
+  line-height: var(--s5);
+}
+
+.field[data-disabled] .label {
+  opacity: var(--disabled-opacity);
+}
+
+.hidden {
+  position: absolute;
+  width: var(--border-width);
+  height: var(--border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.error {
+  color: var(--danger);
+  font-size: var(--font-size-small);
+  line-height: var(--s4);
+}
+
+/* The bordered box around an input and its adornments. */
+.box {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--control-height);
+  background: var(--surface);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-md);
+  transition:
+    border-color var(--duration),
+    box-shadow var(--duration),
+    opacity var(--duration);
+}
+
+.box:hover {
+  border-color: var(--text-muted);
+}
+
+.box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 var(--focus-width) var(--accent);
+}
+
+.box:has([aria-invalid]) {
+  border-color: var(--danger);
+}
+
+.box:has([aria-invalid]):focus-within {
+  box-shadow: 0 0 0 var(--focus-width) var(--danger);
+}
+
+.box:has(input:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg);
+  opacity: var(--disabled-opacity);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--control-padding);
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+.input:disabled {
+  cursor: not-allowed;
+}
+
+/* A small square button inside a box. */
+.adornment {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--s6);
+  height: var(--s6);
+  margin-inline: var(--s1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--duration),
+    color var(--duration);
+}
+
+.adornment:enabled:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.adornment:enabled:active {
+  background: var(--pressed);
+}
+
+.adornment:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+}
+
+.adornment:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
+
+.adornment svg,
+.icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.icon {
+  flex: none;
+  margin-left: var(--control-padding);
+  color: var(--text-muted);
+}
+
+.icon + .input {
+  padding-left: var(--s2);
+}

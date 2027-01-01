@@ -1,0 +1,11 @@
+.box {
+  align-self: flex-start;
+}
+
+.input {
+  flex: none;
+  width: var(--number-width);
+  padding: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

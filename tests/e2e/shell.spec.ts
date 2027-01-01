@@ -79,6 +79,9 @@ test('reload works, and the page policy and permissions are locked down', async 
   expect(csp).toContain("form-action 'none'")
 
   expect(await page.evaluate(() => Notification.requestPermission())).toBe('denied')
+  expect(
+    await page.evaluate(async () => (await navigator.permissions.query({ name: 'notifications' })).state)
+  ).toBe('denied')
 })
 
 test('appearance is applied, saved and restored', async () => {
