@@ -29,7 +29,7 @@ export function CommandPalette({
   commands: Command[]
 }) {
   const { choose, onCloseAutoFocus: run } = useAfterClose()
-  const returnFocus = useReturnFocus(run)
+  const returnFocus = useReturnFocus(open, run)
   return (
     <Dialog.Root open={open} onOpenChange={(next) => next || onClose()}>
       <Dialog.Portal>

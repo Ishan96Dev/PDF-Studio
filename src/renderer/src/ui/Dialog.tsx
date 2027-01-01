@@ -19,7 +19,7 @@ export function Dialog({
   children: ReactNode
   actions: ReactNode
 }) {
-  const returnFocus = useReturnFocus()
+  const returnFocus = useReturnFocus(open)
   return (
     <Radix.Root open={open} onOpenChange={(next) => next || onClose()}>
       <Radix.Portal>

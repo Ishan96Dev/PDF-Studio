@@ -60,7 +60,8 @@
 }
 
 .panel {
-  padding: var(--s3) var(--s1);
+  /* The same side padding as a tab, so text and labels line up. */
+  padding: var(--s3);
   border-radius: var(--radius-sm);
   line-height: var(--s5);
 }
@@ -70,5 +71,10 @@
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
+  }
+
+  /* The accent ring would not be a system colour on this fill. */
+  .tab[data-state='active']:focus-visible {
+    outline-color: HighlightText;
   }
 }

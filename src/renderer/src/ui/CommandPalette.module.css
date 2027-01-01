@@ -25,8 +25,6 @@
   gap: var(--s3);
   padding: 0 var(--s4);
   border-bottom: var(--border-width) solid var(--border);
-  outline: var(--focus-width) solid transparent;
-  outline-offset: calc(-1 * var(--focus-width));
 }
 
 .search svg {
@@ -38,6 +36,9 @@
 
 .search:focus-within {
   border-bottom-color: var(--accent);
+  /* Invisible here; contrast themes show it. */
+  outline: var(--focus-width) solid transparent;
+  outline-offset: calc(-1 * var(--focus-width));
 }
 
 .input {
@@ -69,14 +70,14 @@
   /* Lines the titles up with the typed text above. */
   padding: 0 var(--s2) 0 calc(var(--icon-size) + var(--s3) + var(--s2));
   border-radius: var(--radius-sm);
-  outline: var(--focus-width) solid transparent;
-  outline-offset: calc(-1 * var(--focus-width));
   cursor: pointer;
   user-select: none;
 }
 
 .item[data-selected='true'] {
   background: var(--accent-soft);
+  outline: var(--focus-width) solid transparent;
+  outline-offset: calc(-1 * var(--focus-width));
 }
 
 .empty {

@@ -174,6 +174,29 @@ describe('Dialog', () => {
     await focusReturnsTo(trigger)
   })
 
+  it('returns focus even when a child takes focus on opening', async () => {
+    const user = userEvent.setup()
+    function Host() {
+      const [open, setOpen] = useState(false)
+      return (
+        <>
+          <Button label="Rename" onClick={() => setOpen(true)} />
+          <Dialog open={open} onClose={() => setOpen(false)} title="Rename" actions={null}>
+            <input aria-label="New name" autoFocus />
+          </Dialog>
+        </>
+      )
+    }
+    render(<Host />)
+    const trigger = screen.getByRole('button', { name: 'Rename' })
+    for (let time = 0; time < 2; time++) {
+      await user.click(trigger)
+      expect(focused()).toBe(screen.getByRole('textbox', { name: 'New name' }))
+      await user.keyboard('{Escape}')
+      await focusReturnsTo(trigger)
+    }
+  })
+
   it('has a close button', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()

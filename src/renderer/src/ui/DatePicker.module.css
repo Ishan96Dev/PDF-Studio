@@ -183,4 +183,8 @@
     background: Highlight;
     color: HighlightText;
   }
+
+  .selected .dayButton:focus-visible {
+    outline-color: CanvasText;
+  }
 }

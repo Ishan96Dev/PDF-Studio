@@ -79,6 +79,54 @@ for (const [module, body, mark, ground] of [
   })
 }
 
+// A transparent outline is painted in contrast themes, so only the marked row may have one.
+for (const [module, body] of [
+  ['Menu', '<div class="item" id="on" data-highlighted>a</div><div class="item" id="off">b</div>'],
+  ['CommandPalette', '<div class="item" id="on" data-selected="true">a</div><div class="item" id="off" data-selected="false">b</div>'],
+  ['CommandPalette', '<div class="search" id="on"><input class="input" autofocus></div><div class="search" id="off"><input class="input"></div>']
+]) {
+  test(`${module}: only the marked ${body.includes('search') ? 'search row' : 'row'} is outlined`, async () => {
+    const page = await show(module, body, 'active')
+    if (body.includes('search')) await page.locator('#on input').focus()
+    expect(await style(page, '#on', 'outline-style')).toBe('solid')
+    expect(await style(page, '#off', 'outline-style')).toBe('none')
+    await page.close()
+  })
+}
+
+// What a system colour keyword computes to in this page.
+const system = (page: Page, keyword: string) =>
+  page.evaluate((colour) => {
+    const probe = document.body.appendChild(document.createElement('span'))
+    probe.style.cssText = `forced-color-adjust:none;color:${colour}`
+    return getComputedStyle(probe).color
+  }, keyword)
+
+for (const [name, module, body, colour] of [
+  ['active tab', 'Tabs', '<button class="tab" data-state="active">a</button>', 'HighlightText'],
+  ['selected day', 'DatePicker', '<table><tbody><tr><td class="selected"><button class="dayButton">1</button></td></tr></tbody></table>', 'CanvasText']
+]) {
+  test(`the focus ring of the ${name} uses a system colour`, async () => {
+    const page = await show(module, body, 'active')
+    await page.locator('button').focus()
+    expect(await style(page, 'button', 'outline-style')).toBe('solid')
+    expect(await style(page, 'button', 'outline-color')).toBe(await system(page, colour))
+    await page.close()
+  })
+}
+
+test('tab panel text starts where the first tab label does', async () => {
+  const page = await show('Tabs', '<div class="list"><button class="tab">Pages</button></div><div class="panel">Text</div>', 'none')
+  const left = (selector: string) =>
+    page.locator(selector).evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return range.getBoundingClientRect().left
+    })
+  expect(await left('.panel')).toBe(await left('.tab'))
+  await page.close()
+})
+
 test('swatches keep their colour in contrast themes', async () => {
   const page = await show('ColorPicker', '<button class="swatch" style="background:#0F766E"></button>', 'active')
   expect(await style(page, '.swatch', 'background-color')).toBe('rgb(15, 118, 110)')

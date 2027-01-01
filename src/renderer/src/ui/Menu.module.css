@@ -12,8 +12,6 @@
   min-height: var(--s8);
   padding: 0 var(--s3) 0 var(--s2);
   border-radius: var(--radius-sm);
-  outline: var(--focus-width) solid transparent;
-  outline-offset: calc(-1 * var(--focus-width));
   cursor: pointer;
   user-select: none;
   transition: background-color var(--duration);
@@ -21,6 +19,9 @@
 
 .item[data-highlighted] {
   background: var(--hover);
+  /* Invisible here; contrast themes show it. */
+  outline: var(--focus-width) solid transparent;
+  outline-offset: calc(-1 * var(--focus-width));
 }
 
 .item[data-disabled] {

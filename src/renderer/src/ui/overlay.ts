@@ -20,13 +20,14 @@ export function useAfterClose() {
 }
 
 // Radix returns focus only to its own Trigger. Controlled dialogs have none, so
-// this remembers what was focused when they opened.
-export function useReturnFocus(afterReturn?: () => void) {
+// this remembers what was focused before they opened. It reads during render:
+// any later, a child with autoFocus has already taken focus.
+export function useReturnFocus(open: boolean, afterReturn?: () => void) {
   const previous = useRef<Element>(null)
+  const wasOpen = useRef(false)
+  if (open && !wasOpen.current) previous.current = document.activeElement
+  wasOpen.current = open
   return {
-    onOpenAutoFocus: () => {
-      previous.current = document.activeElement
-    },
     onCloseAutoFocus: (event: Event) => {
       const target = previous.current
       if (target instanceof HTMLElement && target.isConnected) {

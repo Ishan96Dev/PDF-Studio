@@ -75,6 +75,9 @@ test('reload works, and the page policy and permissions are locked down', async 
 
   const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')
   expect(csp).toContain("default-src 'self'")
+  // Radix injects style tags; scripts stay under default-src.
+  expect(csp).toContain("style-src 'self' 'unsafe-inline'")
+  expect(csp).not.toContain('script-src')
   expect(csp).toContain("base-uri 'none'")
   expect(csp).toContain("form-action 'none'")
 
