@@ -1,28 +1,25 @@
-import type { ReactNode } from 'react'
+import type { ComponentPropsWithRef, ReactNode } from 'react'
 import styles from './IconButton.module.css'
 
 export function IconButton({
   icon,
   label,
   pressed,
-  onClick,
-  disabled
-}: {
+  className,
+  ...rest
+}: Omit<ComponentPropsWithRef<'button'>, 'children'> & {
   icon: ReactNode
   label: string
   pressed?: boolean
-  onClick: () => void
-  disabled?: boolean
 }) {
   return (
     <button
       type="button"
-      className={styles.button}
       aria-label={label}
       aria-pressed={pressed}
       title={label}
-      onClick={onClick}
-      disabled={disabled}
+      {...rest}
+      className={[styles.button, className].filter(Boolean).join(' ')}
     >
       <span className={styles.icon} aria-hidden="true">
         {icon}

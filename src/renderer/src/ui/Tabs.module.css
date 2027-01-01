@@ -1,0 +1,74 @@
+.tabs {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.list {
+  display: flex;
+  gap: var(--s1);
+  border-bottom: var(--border-width) solid var(--border);
+}
+
+.tab {
+  position: relative;
+  height: var(--control-height);
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: var(--font-weight-control);
+  cursor: pointer;
+  transition:
+    background-color var(--duration),
+    color var(--duration);
+}
+
+.tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.tab[data-state='active'] {
+  color: var(--text);
+}
+
+/* The active marker sits over the list's rule and grows into place. */
+.tab::after {
+  content: '';
+  position: absolute;
+  right: var(--s3);
+  bottom: calc(-1 * var(--border-width));
+  left: var(--s3);
+  height: var(--focus-width);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  scale: 0 1;
+  transition: scale var(--duration);
+}
+
+.tab[data-state='active']::after {
+  scale: 1 1;
+}
+
+.tab:focus-visible,
+.panel:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.panel {
+  padding: var(--s3) var(--s1);
+  border-radius: var(--radius-sm);
+  line-height: var(--s5);
+}
+
+@media (forced-colors: active) {
+  .tab[data-state='active'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

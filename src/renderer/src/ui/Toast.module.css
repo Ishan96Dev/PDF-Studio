@@ -1,0 +1,91 @@
+.viewport {
+  position: fixed;
+  right: var(--s4);
+  bottom: var(--s4);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  width: var(--toast-width);
+  max-width: calc(100vw - 2 * var(--s4));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  outline: 0;
+}
+
+.viewport:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.toast {
+  composes: pop from './Overlay.module.css';
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s3) var(--s3) var(--s3) var(--s4);
+}
+
+.toast:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+}
+
+.toast[data-swipe='move'] {
+  translate: var(--radix-toast-swipe-move-x) 0;
+}
+
+.icon {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  /* Centred on the first line of text. */
+  margin-top: var(--s1);
+}
+
+.info .icon {
+  color: var(--text-muted);
+}
+
+.success .icon {
+  color: var(--success);
+}
+
+.error .icon {
+  color: var(--danger);
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+  line-height: var(--s6);
+  overflow-wrap: anywhere;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--s6);
+  height: var(--s6);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.close:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+}
+
+.close svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}

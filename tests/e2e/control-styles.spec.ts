@@ -63,7 +63,12 @@ for (const [module, body, mark, ground] of [
   ['RadioGroup', '<button class="radio" data-state="checked"><span class="dot" style="display:block"></span></button>', '.dot', '.radio'],
   ['Slider', '<span class="track" style="display:block"><span class="range"></span></span>', '.range', '.track'],
   ['Slider', '<span class="track" style="display:block"></span>', '.track', 'body'],
-  ['IconButton', '<button class="button" id="on" aria-pressed="true">a</button><button class="button" id="off">b</button>', '#on', '#off']
+  ['IconButton', '<button class="button" id="on" aria-pressed="true">a</button><button class="button" id="off">b</button>', '#on', '#off'],
+  ['Menu', '<div class="panel"><div class="item" id="on" data-highlighted>a</div><div class="item" id="off">b</div></div>', '#on', '#off'],
+  ['CommandPalette', '<div class="item" id="on" data-selected="true">a</div><div class="item" id="off" data-selected="false">b</div>', '#on', '#off'],
+  ['DatePicker', '<table><tbody><tr><td class="day selected"><button class="dayButton" id="on">1</button></td><td class="day"><button class="dayButton" id="off">2</button></td></tr></tbody></table>', '#on', '#off'],
+  ['Tabs', '<div class="list"><button class="tab" id="on" data-state="active">a</button><button class="tab" id="off" data-state="inactive">b</button></div>', '#on', '#off'],
+  ['ProgressBar', '<div class="track"><div class="indicator" style="width:50%"></div></div>', '.indicator', '.track']
 ]) {
   test(`${module}: ${mark} stands out from ${ground} in contrast themes (${body.includes('"checked"') ? 'on' : 'default'})`, async () => {
     const page = await show(module, body, 'active')

@@ -27,6 +27,8 @@ describe('tokens.css', () => {
         expect(contrast(t['--on-accent'], t['--accent'])).toBeGreaterThanOrEqual(4.5)
         expect(contrast(t['--danger'], t['--surface'])).toBeGreaterThanOrEqual(4.5)
         expect(contrast(t['--danger'], t['--bg'])).toBeGreaterThanOrEqual(4.5)
+        // An icon, so the non-text minimum.
+        expect(contrast(t['--success'], t['--surface'])).toBeGreaterThanOrEqual(3)
         // Control outlines (WCAG non-text contrast).
         expect(contrast(t['--border-strong'], t['--surface'])).toBeGreaterThanOrEqual(3)
         expect(contrast(t['--border-strong'], t['--bg'])).toBeGreaterThanOrEqual(3)

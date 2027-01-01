@@ -16,6 +16,7 @@
   --on-accent: #FFFFFF;
 
   --danger: #B3261E;
+  --success: #1B7A46;
   /* Marks drawn on a colour swatch, by how dark the swatch is. */
   --on-swatch-dark: #FFFFFF;
   --on-swatch-light: #000000;
@@ -28,6 +29,8 @@
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --accent-soft-hover: color-mix(in srgb, var(--accent) 22%, transparent);
   --shadow: 0 1px 2px rgb(0 0 0 / 16%);
+  --shadow-overlay: 0 12px 32px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 12%);
+  --scrim: rgb(0 0 0 / 40%);
 
   --s1: 4px;
   --s2: 8px;
@@ -58,6 +61,15 @@
   --field-width: 240px;
   --number-width: 64px;
   --hex-width: 104px;
+  --day-size: 40px;
+  --menu-width: 220px;
+  --list-height: 320px;
+  --toast-width: 360px;
+  --dialog-width: 440px;
+  --palette-width: 560px;
+  --palette-offset: 14vh;
+  --z-overlay: 100;
+  --z-toast: 200;
 
   --font: "Segoe UI Variable", "Inter Variable", "Segoe UI", sans-serif;
   --font-size-title: 12px;
@@ -67,6 +79,7 @@
   --font-weight-title: 600;
 
   --duration: 120ms;
+  --duration-progress: 1400ms;
 
   --pattern-image: none;
   --pattern-size: auto;
@@ -84,6 +97,7 @@
   --grain: #2A2926;
 
   --danger: #FF8A80;
+  --success: #6FCF97;
   --border-strong: #7A766E;
 }
 
@@ -102,6 +116,7 @@
     --grain: #2A2926;
 
     --danger: #FF8A80;
+    --success: #6FCF97;
     --border-strong: #7A766E;
     --accent: #F27A66;
     --on-accent: #1E1D1B;
@@ -150,6 +165,7 @@
 
 :root[data-density='compact'] {
   --control-height: 30px;
+  --day-size: 36px;
   --control-padding: var(--s2);
   --font-size-body: 13px;
 }

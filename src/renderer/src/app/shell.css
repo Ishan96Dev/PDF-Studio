@@ -37,6 +37,8 @@ body {
 }
 
 .canvas {
+  min-height: 0;
+  overflow: auto;
   background-image: var(--pattern-image);
   background-size: var(--pattern-size);
 }
