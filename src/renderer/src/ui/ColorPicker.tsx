@@ -40,10 +40,7 @@ export function ColorPicker({
         className={styles.swatches}
         aria-labelledby={id}
         value={selected}
-        onValueChange={(swatch) => {
-          draft.reset()
-          onChange(swatch)
-        }}
+        onValueChange={onChange}
         disabled={disabled}
       >
         {swatches.map((swatch) => (
@@ -53,6 +50,8 @@ export function ColorPicker({
             value={swatch}
             aria-label={swatch}
             title={swatch}
+            // Also on the selected swatch, where onValueChange stays silent.
+            onClick={draft.reset}
             // The swatch colour is data, not theme.
             style={{ background: swatch, color: `var(--on-swatch-${contrast(swatch, '#FFFFFF') >= 3 ? 'dark' : 'light'})` }}
           >

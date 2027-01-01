@@ -81,17 +81,29 @@
   transform: translateX(calc(var(--switch-width) - var(--s4) - 6 * var(--border-width)));
 }
 
-/* Contrast themes drop author backgrounds, which is all the thumb is made of. */
+/* Contrast themes drop author backgrounds, which is all the thumb is made of.
+   Adjustment is off so Windows keeps these system colours (the thumb inherits). */
 @media (forced-colors: active) {
+  .track {
+    forced-color-adjust: none;
+    background: Canvas !important;
+    border-color: CanvasText;
+  }
+
   .thumb {
     background: CanvasText;
   }
 
   .track[data-state='checked'] {
     background: Highlight !important;
+    border-color: Highlight;
   }
 
   .thumb[data-state='checked'] {
     background: HighlightText;
+  }
+
+  .track:focus-visible {
+    outline-color: CanvasText;
   }
 }

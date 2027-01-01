@@ -85,6 +85,7 @@
 /* Contrast themes drop author backgrounds, which is all these are made of. */
 @media (forced-colors: active) {
   .track {
+    forced-color-adjust: none;
     background: GrayText;
   }
 

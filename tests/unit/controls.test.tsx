@@ -247,13 +247,14 @@ describe('ColorPicker hex field', () => {
     expect(hex.hasAttribute('aria-invalid')).toBe(false)
   })
 
-  it.each(['Escape', 'swatch'])('an error dropped by %s does not return on the next keystroke', async (how) => {
+  it.each(['Escape', 'swatch', 'selected swatch'])('an error dropped by %s does not return on the next keystroke', async (how) => {
     const user = userEvent.setup()
     render(<ColorPicker label="Ink" value="#C2412D" onChange={() => {}} swatches={swatches} />)
     const hex = screen.getByRole('textbox')
     await user.type(hex, 'zz{Enter}')
     if (how === 'Escape') await user.keyboard('{Escape}')
-    else await user.click(screen.getByRole('radio', { name: '#0F766E' }))
+    else await user.click(screen.getByRole('radio', { name: how === 'swatch' ? '#0F766E' : '#C2412D' }))
+    expect(screen.queryByRole('alert')).toBeNull()
     await user.type(hex, '1')
     expect(screen.queryByRole('alert')).toBeNull()
   })

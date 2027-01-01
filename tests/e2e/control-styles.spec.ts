@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+const root = join(__dirname, '../..')
+
 // CSS module sources are plain CSS, so they are checked here in a real engine,
 // on a blank page that carries the tokens, one module and matching markup.
 let app: ElectronApplication
@@ -10,7 +12,7 @@ let userData: string
 
 test.beforeAll(async () => {
   userData = mkdtempSync(join(tmpdir(), 'pdfstudio-css-'))
-  app = await electron.launch({ args: ['.', `--user-data-dir=${userData}`], colorScheme: null })
+  app = await electron.launch({ args: [root, `--user-data-dir=${userData}`], colorScheme: null })
   await app.firstWindow()
 })
 
@@ -20,7 +22,7 @@ test.afterAll(async () => {
 })
 
 async function show(module: string, body: string, forced: 'active' | 'none'): Promise<Page> {
-  const read = (file: string) => readFileSync(`src/renderer/src/${file}`, 'utf8')
+  const read = (file: string) => readFileSync(join(root, 'src/renderer/src', file), 'utf8')
   const html = `<!doctype html><html data-theme="light" data-accent="coral"><style>${read('theme/tokens.css')}${read(`ui/${module}.module.css`)}</style><body>${body}</body></html>`
   const [page] = await Promise.all([
     app.waitForEvent('window'),
@@ -66,6 +68,8 @@ for (const [module, body, mark, ground] of [
   test(`${module}: ${mark} stands out from ${ground} in contrast themes (${body.includes('"checked"') ? 'on' : 'default'})`, async () => {
     const page = await show(module, body, 'active')
     expect(await painted(page, mark)).not.toBe(await painted(page, ground))
+    // Real Windows themes repaint even these backgrounds unless adjustment is off.
+    expect(await style(page, mark, 'forced-color-adjust')).toBe('none')
     await page.close()
   })
 }

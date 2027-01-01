@@ -75,6 +75,7 @@
 /* Contrast themes drop author backgrounds, which is all the dot is made of. */
 @media (forced-colors: active) {
   .dot {
+    forced-color-adjust: none;
     background: Highlight;
   }
 }
