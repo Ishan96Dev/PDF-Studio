@@ -1,0 +1,39 @@
+/* Minimal shell tokens. theme/tokens.css replaces this block in a later task.
+   --surface, --text and the title bar height are mirrored in src/main/index.ts. */
+:root {
+  color-scheme: light dark;
+  --surface: light-dark(#f7f7f8, #1c1c1f);
+  --text: light-dark(#1c1c1f, #f2f2f3);
+  --border: light-dark(#e4e4e7, #303035);
+  --title-bar-height: 40px;
+  --space-3: 12px;
+  --border-width: 1px;
+  --font-size-title: 12px;
+  --font-weight-title: 600;
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.app {
+  display: grid;
+  grid-template-rows: var(--title-bar-height) 1fr;
+  height: 100vh;
+}
+
+.title-bar {
+  display: flex;
+  align-items: center;
+  /* The end padding keeps content clear of the native caption buttons. */
+  padding-inline: var(--space-3) calc(100vw - env(titlebar-area-width, 100vw));
+  box-sizing: border-box;
+  border-bottom: var(--border-width) solid var(--border);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-title);
+  user-select: none;
+  app-region: drag;
+}
