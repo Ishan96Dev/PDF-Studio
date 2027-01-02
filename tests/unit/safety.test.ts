@@ -16,6 +16,7 @@ import {
 } from '@cantoo/pdf-lib'
 import { runEdit, runJob } from '../../src/renderer/src/edit/run'
 import { copyPagesInto } from '../../src/renderer/src/edit/copy'
+import { drawnFrom } from '../../src/renderer/src/features/protect/pdfpage'
 import { analyse } from '../../src/renderer/src/edit/passwords'
 import { compress, type Source } from '../../src/renderer/src/features/organize/core/compress'
 import { jpegOrientation, withoutExif } from '../../src/renderer/src/features/organize/core/images'
@@ -372,6 +373,22 @@ describe('lists shared from the page tree', () => {
     const listed = doc.getPage(0).node.Resources()!.lookup(name('XObject'), PDFDict)
     expect(listed.has(name('Fm1'))).toBe(true)
     for (const node of await nodes(result.bytes)) expect(node.has(name('Resources'))).toBe(false)
+  })
+})
+
+describe('what a list can draw', () => {
+  it('includes soft masks and the drawings of Type 3 letters', async () => {
+    const doc = await PDFDocument.create()
+    const { context } = doc
+    const form = (words: string) =>
+      context.register(context.flateStream(words, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 10, 10] }))
+    const [mask, glyph, deeper] = [form('MASK'), form('GLYPH'), form('DEEPER')]
+    const resources = context.obj({
+      ExtGState: { G1: { SMask: { S: 'Luminosity', G: mask } }, G2: { SMask: 'None' } },
+      Font: { T3: { Type: 'Font', Subtype: 'Type3', CharProcs: { a: glyph }, Resources: { XObject: { X: deeper } } } }
+    })
+    const found = drawnFrom(resources)
+    for (const ref of [mask, glyph, deeper]) expect(found.has(context.lookup(ref)!)).toBe(true)
   })
 })
 

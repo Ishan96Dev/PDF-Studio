@@ -129,20 +129,31 @@ function pruned(
 export const SPOKEN = ['ActualText', 'Alt', 'E', 'T']
 
 // Everything a list of resources can draw that may hold words or pictures,
-// through the lists of the forms in it. Fonts are left out: pages share them as a
-// matter of course.
+// through the lists of the forms in it. Fonts are left out, as pages share them as
+// a matter of course, all but Type 3, whose letters are drawings of their own.
 export function drawnFrom(resources: PDFObject | undefined, found: Set<PDFObject> = new Set()): Set<PDFObject> {
   if (!(resources instanceof PDFDict)) return found
-  for (const group of ['XObject', 'Pattern', 'Properties']) {
-    const all = resources.lookup(name(group))
-    if (!(all instanceof PDFDict)) continue
-    for (const key of all.keys()) {
-      const object = all.lookup(key)
-      if (!object || found.has(object)) continue
-      found.add(object)
-      if (object instanceof PDFStream) drawnFrom(object.dict.lookup(name('Resources')), found)
-    }
+  const take = (object: PDFObject | undefined): void => {
+    if (!object || found.has(object)) return
+    found.add(object)
+    if (object instanceof PDFStream) drawnFrom(object.dict.lookup(name('Resources')), found)
   }
+  const each = (group: string, visit: (object: PDFObject | undefined) => void): void => {
+    const all = resources.lookup(name(group))
+    if (all instanceof PDFDict) for (const key of all.keys()) visit(all.lookup(key))
+  }
+  for (const group of ['XObject', 'Pattern', 'Properties']) each(group, take)
+  // The picture a graphics state uses as its soft mask.
+  each('ExtGState', (state) => {
+    const mask = state instanceof PDFDict ? state.lookup(name('SMask')) : undefined
+    if (mask instanceof PDFDict) take(mask.lookup(name('G')))
+  })
+  each('Font', (font) => {
+    if (!(font instanceof PDFDict) || font.lookup(name('Subtype')) !== name('Type3')) return
+    const letters = font.lookup(name('CharProcs'))
+    if (letters instanceof PDFDict) for (const key of letters.keys()) take(letters.lookup(key))
+    drawnFrom(font.lookup(name('Resources')), found)
+  })
   return found
 }
 

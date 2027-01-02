@@ -23,13 +23,10 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # Never give this step an AI key: it would be inside an exe anyone can download.
+      # People add their own key in the app.
       - name: Build installer and portable exe
         run: npm run dist -- --publish never
-        env:
-          # Without this secret the app is built with no AI key and people add their own.
-          # If you set it, the key goes inside the exe, where anyone who downloads
-          # a build from this public repository can extract it.
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
       - uses: actions/upload-artifact@v7
         with:
           name: PDF-Studio-windows
