@@ -11,8 +11,9 @@ import {
   type IpcMainInvokeEvent,
   type OpenDialogOptions
 } from 'electron'
-import { writeFile } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { rename, rm, writeFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { MAX_PIXELS, MAX_SIDE } from '../shared/images'
 import { MAX_SAVE_BYTES } from '../shared/limits'
 import { safeLink } from '../shared/links'
@@ -49,6 +50,26 @@ function pictureFrom(value: unknown): Buffer | null {
 // Far longer than any real name; what is kept of it is much shorter.
 const MAX_NAME = 32 * 1024
 
+// What Windows notes on a download, so that it warns before running one.
+const FROM_INTERNET = '[ZoneTransfer]\r\nZoneId=3\r\n'
+
+// Written beside the target and then given its name, so that a failure leaves
+// whatever was there whole. Marked first: it never exists there unmarked.
+async function writeDownload(path: string, data: Uint8Array): Promise<void> {
+  const temp = join(dirname(path), `~${randomUUID()}.tmp`)
+  try {
+    await writeFile(temp, data, { flag: 'wx' })
+    if (process.platform === 'win32') {
+      // A drive that is not NTFS has nowhere to keep the mark.
+      await writeFile(`${temp}:Zone.Identifier`, FROM_INTERNET).catch(console.warn)
+    }
+    await rename(temp, path)
+  } catch (error) {
+    await rm(temp, { force: true }).catch(console.error)
+    throw error
+  }
+}
+
 // Writes a file the document carries to where the user says, and nowhere else.
 // It is never opened or run.
 async function saveAs(value: unknown, window: BrowserWindow | null): Promise<string | null> {
@@ -60,7 +81,7 @@ async function saveAs(value: unknown, window: BrowserWindow | null): Promise<str
   const result = await (window ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options))
   if (result.canceled || !result.filePath) return null
   try {
-    await writeFile(result.filePath, data)
+    await writeDownload(result.filePath, data)
   } catch (error) {
     console.error(error)
     throw new Error(`${basename(result.filePath)} couldn't be saved.`)

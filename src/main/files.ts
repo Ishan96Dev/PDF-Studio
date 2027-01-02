@@ -3,32 +3,11 @@ import { basename, isAbsolute } from 'node:path'
 import type { OpenedFile, OpenResult, RecentFile } from '../shared/api'
 import { addRecent, isPdfPath, readRecents, samePath, writeRecents } from './recents'
 
+export { safeFileName } from '../shared/fileName'
+
 // The PDFs named on a command line, as "Open with" passes them.
 export function pdfPathsFromArgv(argv: string[]): string[] {
   return argv.filter((arg) => !arg.startsWith('-') && isPdfPath(arg))
-}
-
-const LONGEST_NAME = 200
-// Names Windows keeps for devices, with or without an ending.
-const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$) *(\.|$)/i
-
-// A file name out of a name a document suggests: no folders, nothing Windows
-// refuses or reads as a device, and nothing that disguises the ending.
-export function safeFileName(name: string): string {
-  let safe = name
-    .slice(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1)
-    .replace(/[\p{Cc}\p{Bidi_Control}]/gu, '')
-    .replace(/[<>:"|?*]/g, '_')
-    // Windows drops trailing dots and spaces itself, which would change the name.
-    .replace(/^\s+|(?<![\s.])[\s.]+$/g, '')
-  if (/^[\s.]*$/.test(safe)) return 'attachment'
-  if (RESERVED.test(safe)) safe = `_${safe}`
-  if (safe.length > LONGEST_NAME) {
-    const ending = /\.[^.]{1,16}$/.exec(safe)?.[0] ?? ''
-    safe = safe.slice(0, LONGEST_NAME - ending.length) + ending
-  }
-  // A cut may have left half of a character.
-  return safe.replace(/\p{Cs}/gu, '')
 }
 
 // Files the OS asked to open, held until the page takes them.

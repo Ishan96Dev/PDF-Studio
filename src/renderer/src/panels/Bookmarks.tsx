@@ -58,8 +58,10 @@ export function Bookmarks({ session }: { session: Session }) {
     setTurned(next)
   }
   // The same rules as a link on a page: web and mail addresses, asked about
-  // first. Nothing else a bookmark can ask for is ever done.
-  const follow = async ({ url, dest }: Mark): Promise<void> => {
+  // first. Nothing else a bookmark can ask for is ever done. One that only heads
+  // a group opens and closes it.
+  const follow = async ({ mark: { url, dest }, key, open }: Row): Promise<void> => {
+    if (open !== undefined && !dest && !safeLink(url)) return turn(key)
     const address = safeLink(url)
     if (address) return useView.setState({ link: { url: address, open: true } })
     const page = dest ? await pageOf(doc, dest) : undefined
@@ -71,7 +73,7 @@ export function Bookmarks({ session }: { session: Session }) {
     const at = items.indexOf(event.target as HTMLElement)
     const row = rows[at]
     if (!row) return
-    if (event.key === 'Enter' || event.key === ' ') void follow(row.mark)
+    if (event.key === 'Enter' || event.key === ' ') void follow(row)
     else if (event.key === 'ArrowRight') {
       if (row.open === false) turn(row.key)
       else if (row.open) items[at + 1]?.focus()
@@ -91,7 +93,8 @@ export function Bookmarks({ session }: { session: Session }) {
 
   return (
     <div ref={tree} className={styles.list} role="tree" aria-label="Bookmarks" onKeyDown={onKeyDown}>
-      {rows.map(({ mark, key, level, open }) => {
+      {rows.map((row) => {
+        const { mark, key, level, open } = row
         const external = safeLink(mark.url)
         return (
           <div
@@ -100,13 +103,13 @@ export function Bookmarks({ session }: { session: Session }) {
             role="treeitem"
             aria-level={level}
             aria-expanded={open}
-            aria-disabled={!external && !mark.dest ? true : undefined}
+            aria-disabled={open === undefined && !external && !mark.dest ? true : undefined}
             title={external ?? undefined}
             tabIndex={key === stop ? 0 : -1}
             data-item
             style={{ '--level': level } as CSSProperties}
             onFocus={() => setFocused(key)}
-            onClick={() => void follow(mark)}
+            onClick={() => void follow(row)}
           >
             {marked && (
               <span

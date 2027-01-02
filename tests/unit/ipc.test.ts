@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerIpc } from '../../src/main/ipc'
 
-const { handlers, written, external, win, clip, decoded, saveDialog, writeFile } = vi.hoisted(() => {
+const { handlers, written, external, win, clip, decoded, saveDialog, writeFile, rename, rm } = vi.hoisted(() => {
   const win = { full: false, isFullScreen: () => win.full, setFullScreen: (on: boolean) => void (win.full = on) }
   return {
     handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -11,13 +11,17 @@ const { handlers, written, external, win, clip, decoded, saveDialog, writeFile }
     clip: vi.fn(),
     saveDialog: vi.fn(),
     writeFile: vi.fn(),
+    rename: vi.fn(),
+    rm: vi.fn(),
     decoded: { empty: false }
   }
 })
 
 vi.mock('node:fs/promises', async (original) => ({
   ...(await original<typeof import('node:fs/promises')>()),
-  writeFile
+  writeFile,
+  rename,
+  rm
 }))
 
 vi.mock('electron', () => ({
@@ -126,31 +130,58 @@ describe('ipc', () => {
 
   const save = (value: unknown) => handlers.get('files:saveAs')!(event, value) as Promise<string | null>
   const data = new Uint8Array([1, 2, 3])
+  const chosen = 'D:\\chosen\\mine.bin'
+  const beside = /^D:\\chosen\\~[\w-]+\.tmp$/
+  const zone = '[ZoneTransfer]\r\nZoneId=3\r\n'
+
+  beforeEach(() => {
+    for (const mock of [writeFile, rename, rm, saveDialog]) mock.mockReset().mockResolvedValue(undefined)
+    saveDialog.mockResolvedValue({ canceled: false, filePath: chosen })
+  })
 
   it('saves only where the user chose, under a name made safe', async () => {
-    saveDialog.mockResolvedValue({ canceled: false, filePath: 'D:\\chosen\\mine.bin' })
-    await expect(save({ name: '..\\..\\CON.txt', data })).resolves.toBe('D:\\chosen\\mine.bin')
+    await expect(save({ name: '..\\..\\CON.txt', data })).resolves.toBe(chosen)
     expect(saveDialog.mock.calls[0][1]).toEqual({ defaultPath: 'C:\\Downloads\\_CON.txt' })
-    expect(writeFile).toHaveBeenCalledExactlyOnceWith('D:\\chosen\\mine.bin', data)
+    // Written beside the chosen file first, so that a failure cannot cut it short.
+    const [temp, written] = writeFile.mock.calls[0]
+    expect(temp).toMatch(beside)
+    expect(written).toBe(data)
+    expect(rename).toHaveBeenCalledExactlyOnceWith(temp, chosen)
     // Nothing is ever opened or run.
     expect(external).not.toHaveBeenCalled()
   })
 
+  it('marks the file as from the internet before it has its name', async () => {
+    await save({ name: 'a.exe', data })
+    const [temp] = writeFile.mock.calls[0]
+    expect(writeFile.mock.calls[1].slice(0, 2)).toEqual([`${temp}:Zone.Identifier`, zone])
+    expect(writeFile.mock.invocationCallOrder[1]).toBeLessThan(rename.mock.invocationCallOrder[0])
+  })
+
+  it('still saves where the drive cannot hold the mark', async () => {
+    writeFile.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('EINVAL'))
+    await expect(save({ name: 'a.exe', data })).resolves.toBe(chosen)
+    expect(rename).toHaveBeenCalledTimes(1)
+  })
+
   it('writes nothing when the user cancels', async () => {
-    writeFile.mockClear()
     saveDialog.mockResolvedValue({ canceled: true, filePath: '' })
     await expect(save({ name: 'a.txt', data })).resolves.toBeNull()
     expect(writeFile).not.toHaveBeenCalled()
   })
 
-  it('says so, without paths or codes, when the file cannot be written', async () => {
-    saveDialog.mockResolvedValue({ canceled: false, filePath: 'D:\\locked\\a.txt' })
-    writeFile.mockRejectedValueOnce(new Error('EPERM: D:\\locked\\a.txt'))
-    await expect(save({ name: 'a.txt', data })).rejects.toThrow(/^a\.txt couldn't be saved\.$/)
+  it.each(['the write', 'the rename'])('leaves the chosen file alone when %s fails', async (step) => {
+    const failing = step === 'the write' ? writeFile : rename
+    failing.mockRejectedValueOnce(new Error('EPERM: D:\\chosen\\mine.bin'))
+    // Said without paths or codes.
+    await expect(save({ name: 'a.txt', data })).rejects.toThrow(/^mine\.bin couldn't be saved\.$/)
+    const [temp] = writeFile.mock.calls[0]
+    expect(temp).toMatch(beside)
+    expect(rm).toHaveBeenCalledExactlyOnceWith(temp, { force: true })
+    expect(writeFile.mock.calls.some(([path]) => path === chosen)).toBe(false)
   })
 
   it('refuses anything that is not a name and some bytes', async () => {
-    saveDialog.mockClear()
     const huge = new Uint8Array(0)
     Object.defineProperty(huge, 'byteLength', { value: 513 * 1024 * 1024 })
     for (const value of [

@@ -1,5 +1,5 @@
 import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fixtures } from '../fixtures/make-fixtures'
@@ -134,6 +134,11 @@ test('bookmarks follow the link rules, and groups open and close', async () => {
   const group = mark('Closed group')
   await expect(group).toHaveAttribute('aria-expanded', 'false')
   await expect(mark('Third schedule')).toHaveCount(0)
+  // A heading with nowhere to go opens and closes where it is clicked.
+  await group.click()
+  await expect(group).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Enter')
+  await expect(group).toHaveAttribute('aria-expanded', 'false')
   await group.focus()
   await page.keyboard.press('ArrowRight')
   await expect(group).toHaveAttribute('aria-expanded', 'true')
@@ -208,14 +213,27 @@ test('an attachment is listed and saved only where the user says', async () => {
   expect(readdirSync(dir)).toEqual(files)
 
   const target = join(dir, 'kept.txt')
-  await app.evaluate((_electron, path) => void Object.assign(globalThis, { answer: path }), target)
+  const answer = (path: string) =>
+    app.evaluate((_electron, chosen) => void Object.assign(globalThis, { answer: chosen }), path)
+  // A file already there is replaced; the dialog is what asks about that.
+  writeFileSync(target, 'an older, longer file that was here before this one')
+  await answer(target)
   await save.click()
   await expect(page.getByText('Saved kept.txt', { exact: true })).toBeVisible()
   expect(readFileSync(target, 'utf8')).toBe('Inventory: two keys, one meter card.\n')
+  // Windows is told it came from elsewhere, and nothing else is left behind.
+  expect(readFileSync(`${target}:Zone.Identifier`, 'utf8')).toBe('[ZoneTransfer]\r\nZoneId=3\r\n')
+  expect(readdirSync(dir).sort()).toEqual([...files, 'kept.txt'].sort())
+
+  await answer(join(dir, 'no such folder', 'lost.txt'))
+  await save.click()
+  await expect(page.getByText("lost.txt couldn't be saved.", { exact: true })).toBeVisible()
 
   await app.evaluate(() => void Object.assign(globalThis, { answer: '' }))
   await open(await fixtures.hostile(dir))
   await panelTab('Attachments').click()
+  // What is shown is the name that will be suggested, ending and all.
+  await expect(side().getByRole('listitem').filter({ hasText: 'invoice' })).toContainText('invoice.pdf .exe')
   await side().getByRole('button', { name: /^Save .*CON\.exe$/ }).click()
   await expect.poll(async () => basename((await asked()).at(-1)!)).toBe('_CON.exe')
 })

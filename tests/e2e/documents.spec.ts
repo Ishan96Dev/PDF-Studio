@@ -319,6 +319,8 @@ test('controls line up', async () => {
 test('the password field fills its dialog', async () => {
   await open(await fixtures.locked(dir))
   await expect(page.getByRole('dialog')).toBeVisible()
+  // Measured once it has stopped growing into place.
+  await page.getByRole('dialog').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
   const field = await box('[role="dialog"] input')
   const form = await box('[role="dialog"] form')
   expect(form.width - field.width).toBeLessThanOrEqual(2)

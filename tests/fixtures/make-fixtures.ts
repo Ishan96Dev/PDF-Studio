@@ -310,6 +310,8 @@ async function hostile(dir: string, name = 'hostile.pdf'): Promise<string> {
   context.assign(root, context.obj({ Type: 'Outlines', First: first, Last: last, Count: marks.length }))
   doc.catalog.set(PDFName.of('Outlines'), root)
   await doc.attach(Buffer.from('not a program\n'), '..\\..\\CON.exe', { mimeType: 'application/octet-stream' })
+  const disguised = `invoice.pdf${' '.repeat(80)}\u200B.exe`
+  await doc.attach(Buffer.from('nor this\n'), disguised, { mimeType: 'application/octet-stream' })
   return save(dir, name, await doc.save())
 }
 
