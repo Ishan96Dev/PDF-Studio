@@ -315,7 +315,37 @@ async function hostile(dir: string, name = 'hostile.pdf'): Promise<string> {
   return save(dir, name, await doc.save())
 }
 
+// A black square kept as JBIG2, which PDF.js decodes with WebAssembly.
+async function jbig2(dir: string, name = 'jbig2.pdf'): Promise<string> {
+  const u32 = (n: number): number[] => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
+  const segment = (number: number, type: number, data: number[]): number[] => [
+    ...u32(number), type, 0, 1, ...u32(data.length), ...data
+  ]
+  // Fax coding of 8 rows of 8 black dots: the first spelt out, the rest "as above".
+  const bits = '001' + '00110101' + '000101' + '11'.repeat(7)
+  const coded = bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g)!.map((b) => parseInt(b, 2))
+  const page = segment(0, 48, [...u32(8), ...u32(8), ...u32(0), ...u32(0), 0, 0, 0])
+  const region = segment(1, 39, [...u32(8), ...u32(8), ...u32(0), ...u32(0), 0, 1, ...coded])
+
+  const doc = await PDFDocument.create()
+  const { context } = doc
+  const sheet = doc.addPage([200, 200])
+  const image = context.stream(new Uint8Array([...page, ...region]), {
+    Type: 'XObject',
+    Subtype: 'Image',
+    Width: 8,
+    Height: 8,
+    ColorSpace: 'DeviceGray',
+    BitsPerComponent: 1,
+    Filter: 'JBIG2Decode'
+  })
+  sheet.node.normalizedEntries().Resources.set(PDFName.of('XObject'), context.obj({ Im0: context.register(image) }))
+  sheet.node.addContentStream(context.register(context.stream('q 200 0 0 200 0 0 cm /Im0 Do Q')))
+  return save(dir, name, await doc.save())
+}
+
 export const fixtures = {
+  jbig2,
   hostile,
   links,
   foreign,

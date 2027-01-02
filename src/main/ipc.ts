@@ -18,6 +18,7 @@ import { MAX_SAVE_BYTES } from '../shared/limits'
 import { safeLink } from '../shared/links'
 import { openPaths, openRecent, removeRecent, safeFileName, takeQueued } from './files'
 import { pictureFrom } from './picture'
+import { isAppUrl } from './protocol'
 import { beginPrint, cancelPrint, finishPrint, printPage, printResult } from './print'
 import { readRecents } from './recents'
 import { isAppearance, readSettings, writeSettings } from './settings'
@@ -77,10 +78,18 @@ async function saveAs(value: unknown, window: BrowserWindow | null): Promise<str
   return result.filePath
 }
 
-// Every channel goes through here: only the window's own top frame may call.
+// The app's own pages; under `npm run dev`, the dev server's too.
+function isOurPage(url: string): boolean {
+  const devUrl = !app.isPackaged && process.env['ELECTRON_RENDERER_URL']
+  return isAppUrl(url) || (!!devUrl && new URL(url).origin === new URL(devUrl).origin)
+}
+
+// Every channel goes through here: only the window's own top frame may call,
+// and only while it shows a page of the app.
 function handle(channel: string, listener: (value: unknown, event: IpcMainInvokeEvent) => unknown): void {
   ipcMain.handle(channel, (event: IpcMainInvokeEvent, value: unknown) => {
-    if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) {
+    const frame = event.senderFrame
+    if (!frame || frame !== event.sender.mainFrame || !isOurPage(frame.url)) {
       throw new Error('Untrusted sender')
     }
     return listener(value, event)

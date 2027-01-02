@@ -46,7 +46,7 @@ vi.mock('../../src/main/settings', async (original) => ({
 }))
 
 const value = { mode: 'dark', accent: 'teal', density: 'compact', background: 'dots' }
-const mainFrame = {}
+const mainFrame = { url: 'app://studio/index.html' }
 const sender = { mainFrame }
 
 describe('ipc', () => {
@@ -66,6 +66,17 @@ describe('ipc', () => {
     }
     expect(written).not.toHaveBeenCalled()
   })
+
+  // Right frame, wrong page.
+  it.each(['file:///C:/x/index.html', 'app://other/index.html', 'https://example.com/', 'about:blank'])(
+    'rejects every channel from a main frame showing %s',
+    (url) => {
+      const frame = { url }
+      for (const [channel, handler] of handlers) {
+        expect(() => handler({ sender: { mainFrame: frame }, senderFrame: frame }, value), channel).toThrow('Untrusted sender')
+      }
+    }
+  )
 
   const event = { sender, senderFrame: mainFrame }
 

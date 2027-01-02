@@ -43,7 +43,16 @@ function Pages({ session }: { session: Session }) {
 
   useLayoutEffect(() => {
     const element = scroller.current!
-    const measure = (): void => setView({ w: element.clientWidth, h: element.clientHeight })
+    // At a display scale such as 150% the room is not a whole number of pixels,
+    // and clientWidth may round it up: a sheet that wide would scroll sideways.
+    const measure = (entries?: ResizeObserverEntry[]): void => {
+      const exact = entries?.[0]?.contentRect
+      setView(
+        exact
+          ? { w: Math.floor(exact.width), h: Math.floor(exact.height) }
+          : { w: element.clientWidth, h: element.clientHeight }
+      )
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)

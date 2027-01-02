@@ -1,10 +1,16 @@
-import { app, BrowserWindow, Menu, nativeTheme, session, type TitleBarOverlay } from 'electron'
+import { app, BrowserWindow, Menu, nativeTheme, protocol, session, type TitleBarOverlay } from 'electron'
 import { join, resolve } from 'node:path'
 import tokensCss from '../renderer/src/theme/tokens.css?raw'
 import { themeTokens } from '../shared/tokens'
 import { pdfPathsFromArgv, queueFiles } from './files'
 import { registerIpc } from './ipc'
 import { clearPrintFiles, removePrintFilesSync } from './print'
+import { APP_SCHEME, APP_URL, serve } from './protocol'
+
+// Before the app is ready: its pages get an origin of their own, like a web page.
+protocol.registerSchemesAsPrivileged([
+  { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }
+])
 
 // The native caption buttons are drawn outside the page, so they cannot use CSS
 // variables. Their colours come from the same tokens file.
@@ -55,7 +61,7 @@ function createWindow(): void {
   if (!app.isPackaged && devUrl) {
     void window.loadURL(devUrl)
   } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'))
+    void window.loadURL(APP_URL)
   }
 }
 
@@ -65,6 +71,9 @@ function queueFromArgv(argv: string[], workingDirectory: string): void {
 }
 
 function start(): void {
+  // The same id as the installer gives its shortcuts, so the taskbar groups them.
+  app.setAppUserModelId('com.pdfstudio.app')
+
   queueFromArgv(process.argv, process.cwd())
 
   app.on('second-instance', (_event, argv, workingDirectory) => {
@@ -86,6 +95,7 @@ function start(): void {
       callback(false)
     )
     session.defaultSession.setPermissionCheckHandler(() => false)
+    protocol.handle(APP_SCHEME, (request) => serve(request, join(__dirname, '../renderer')))
     registerIpc()
     void clearPrintFiles()
     createWindow()

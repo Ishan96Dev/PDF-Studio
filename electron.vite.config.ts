@@ -22,7 +22,9 @@ const pdfjsRoot = join(__dirname, 'node_modules/pdfjs-dist')
 const pdfjsFiles = (): string[] =>
   ['cmaps', 'standard_fonts', 'wasm', 'iccs'].flatMap((folder) =>
     readdirSync(join(pdfjsRoot, folder))
-      .filter((file) => !/quickjs/i.test(file))
+      // Liberation is under the GPL, and Windows has fonts that stand in for it:
+      // PDF.js asks for the system's first.
+      .filter((file) => !/quickjs|liberation/i.test(file))
       .map((file) => `${folder}/${file}`)
   )
 
@@ -45,10 +47,29 @@ const pdfjsAssets: Plugin = {
   }
 }
 
+// A package may not ship unless THIRD-PARTY-NOTICES.md names it, and with it
+// its license, which is looked over when the name is added.
+const notices: Plugin = {
+  name: 'notices',
+  apply: 'build',
+  generateBundle(_options, bundle) {
+    const listed = readFileSync(join(__dirname, 'THIRD-PARTY-NOTICES.md'), 'utf8')
+    const missing = new Set<string>()
+    for (const chunk of Object.values(bundle)) {
+      if (chunk.type !== 'chunk') continue
+      for (const [id, module] of Object.entries(chunk.modules)) {
+        const name = /.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(id)?.[1]
+        if (name && module.renderedLength > 0 && !listed.includes(`| ${name} |`)) missing.add(name)
+      }
+    }
+    if (missing.size) this.error(`Not in THIRD-PARTY-NOTICES.md: ${[...missing].sort().join(', ')}`)
+  }
+}
+
 export default defineConfig({
   main: {},
   preload: {},
   renderer: {
-    plugins: [react(), devCsp, pdfjsAssets]
+    plugins: [react(), devCsp, pdfjsAssets, notices]
   }
 })
