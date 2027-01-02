@@ -18,7 +18,7 @@ import {
 import { openPdf } from '../../edit/pdf'
 import type { PdfRect } from '../overlay'
 import { invert, multiply, parseContent, splice, walk, type Matrix, type Op } from './content'
-import { collectGarbage, fromShown, name, ownResources, pageBox, pageContent, setPageContent, SPOKEN, upright } from './pdfpage'
+import { collectGarbage, fromShown, name, ownResources, pageBox, pageContent, setPageContent, SPOKEN, upright, decodedName } from './pdfpage'
 
 export type Family = 'sans' | 'serif' | 'mono'
 export type TextStyle = { size: number; color: string; family: Family; bold: boolean; italic: boolean }
@@ -115,8 +115,7 @@ function inline(token: string): { token: string; mcid?: number; changed: boolean
   let mcid: number | undefined
   let changed = false
   for (let i = 0; i < parts.length; i += 2) {
-    // A name may be written with any of its letters as #xx.
-    const key = parts[i].slice(1).replace(/#([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    const key = decodedName(parts[i].slice(1))
     if (SPOKEN.includes(key)) changed = true
     else kept.push(parts[i], parts[i + 1])
     if (key === 'MCID') mcid = Number(parts[i + 1])

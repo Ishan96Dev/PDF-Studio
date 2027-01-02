@@ -68,16 +68,28 @@ export function ownResources(page: PDFPage, group: string): PDFDict {
   return own
 }
 
-// Keeps in a resource dictionary only what the content names.
-function pruned(doc: PDFDocument, resources: PDFDict, content: string, seen: Set<PDFObject>): PDFDict {
+// A name may be written with any of its characters as #xx.
+export const decodedName = (written: string): string =>
+  written.replace(/#([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+
+// Keeps in a resource dictionary only what the content names. `unread` is told of
+// a form or pattern whose own list could not be cut down.
+function pruned(
+  doc: PDFDocument,
+  resources: PDFDict,
+  content: string,
+  seen: Set<PDFObject>,
+  unread: () => void
+): PDFDict {
   const used = new Set<string>()
   const xobjects = resources.lookup(name('XObject'))
   const note = (text: string): void => {
     for (const op of parseContent(text)) {
       for (const arg of op.args) {
         for (const found of arg.match(/\/[^\0\t\n\f\r ()<>[\]{}/%]+/g) ?? []) {
-          if (used.has(found)) continue
-          used.add(found)
+          const written = decodedName(found.slice(1))
+          if (used.has(written)) continue
+          used.add(written)
           // A form with no list of its own draws with names from this one.
           const form = xobjects instanceof PDFDict ? xobjects.lookup(name(found.slice(1))) : undefined
           if (form instanceof PDFStream && !form.dict.has(name('Resources'))) {
@@ -96,15 +108,16 @@ function pruned(doc: PDFDocument, resources: PDFDict, content: string, seen: Set
     if (!(all instanceof PDFDict)) continue
     const keep = doc.context.obj({})
     for (const [key, value] of all.entries()) {
-      // A name can be written with #xx; such a one is kept rather than lost.
-      if (!used.has(key.asString()) && !key.asString().includes('#')) continue
+      if (!used.has(key.decodeText())) continue
       keep.set(key, value)
       const object = doc.context.lookup(value)
       if (object instanceof PDFStream && !seen.has(object)) {
         seen.add(object)
         const inner = object.dict.lookup(name('Resources'))
         const bytes = inner instanceof PDFDict ? streamBytes(object) : undefined
-        if (inner instanceof PDFDict && bytes) object.dict.set(name('Resources'), pruned(doc, inner, byteString(bytes), seen))
+        if (!(inner instanceof PDFDict)) continue
+        if (!bytes) unread()
+        else object.dict.set(name('Resources'), pruned(doc, inner, byteString(bytes), seen, unread))
       }
     }
     out.set(name(group), keep)
@@ -115,26 +128,39 @@ function pruned(doc: PDFDocument, resources: PDFDict, content: string, seen: Set
 // What marked content and the structure tree say in place of the drawn text.
 export const SPOKEN = ['ActualText', 'Alt', 'E', 'T']
 
-// A list of resources and the groups in it, to tell whether two pages share any.
-export function listsOf(resources: PDFObject | undefined): PDFDict[] {
-  if (!(resources instanceof PDFDict)) return []
-  const groups = ['XObject', 'Font', 'Pattern', 'Properties', 'Shading', 'ExtGState'].map((group) => resources.lookup(name(group)))
-  return [resources, ...groups.filter((g): g is PDFDict => g instanceof PDFDict && g.keys().length > 0)]
+// Everything a list of resources can draw that may hold words or pictures,
+// through the lists of the forms in it. Fonts are left out: pages share them as a
+// matter of course.
+export function drawnFrom(resources: PDFObject | undefined, found: Set<PDFObject> = new Set()): Set<PDFObject> {
+  if (!(resources instanceof PDFDict)) return found
+  for (const group of ['XObject', 'Pattern', 'Properties']) {
+    const all = resources.lookup(name(group))
+    if (!(all instanceof PDFDict)) continue
+    for (const key of all.keys()) {
+      const object = all.lookup(key)
+      if (!object || found.has(object)) continue
+      found.add(object)
+      if (object instanceof PDFStream) drawnFrom(object.dict.lookup(name('Resources')), found)
+    }
+  }
+  return found
 }
 
 // Takes out of a page's lists of pictures and fonts what it does not draw.
-// False if the page could not be read.
+// False if the page, or a form it draws, could not be read.
 export function trimResources(page: PDFPage): boolean {
   const resources = page.node.Resources()
   if (!resources) return true
+  let read = true
   try {
-    page.node.set(name('Resources'), pruned(page.doc, resources, pageContent(page), new Set()))
+    const kept = pruned(page.doc, resources, pageContent(page), new Set(), () => (read = false))
+    page.node.set(name('Resources'), kept)
   } catch (error) {
     // Content that cannot be read keeps everything.
     console.warn(error)
     return false
   }
-  return true
+  return read
 }
 
 // Takes from a page everything but what it draws, before it is copied elsewhere:
@@ -142,7 +168,10 @@ export function trimResources(page: PDFPage): boolean {
 export function bare(page: PDFPage): void {
   const keys = ['Annots', 'B', 'AA', 'Metadata', 'PieceInfo', 'Thumb', 'StructParents', 'ID', 'PZ', 'AF', 'Tabs', 'LastModified']
   const resources = page.node.Resources()
-  if (resources) page.node.set(name('Resources'), pruned(page.doc, resources, pageContent(page), new Set()))
+  const unread = (): never => {
+    throw new Error('This page is written in a way that cannot be changed safely.')
+  }
+  if (resources) page.node.set(name('Resources'), pruned(page.doc, resources, pageContent(page), new Set(), unread))
   for (const key of keys) page.node.delete(name(key))
 }
 

@@ -450,3 +450,105 @@ describe('words repeated for screen readers', () => {
     expect(all).toContain('TREEKEPT')
   })
 })
+
+// Pages with lists of their own, which may still name the same things.
+async function separate(
+  pageList: (forms: PDFRef[], context: PDFDocument['context']) => object[],
+  contentOf: (i: number) => string,
+  unreadable = -1
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const { context } = doc
+  const forms = [1, 2, 3].map((n) =>
+    context.register(
+      context.flateStream(`BT /F1 12 Tf 20 300 Td (FORMSECRET${n}) Tj ET`, {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 300, 400],
+        Resources: { Font: { F1: font.ref } }
+      })
+    )
+  )
+  pageList(forms, context).forEach((XObject, i) => {
+    const page = doc.addPage([300, 400])
+    const content =
+      i === unreadable ? context.stream(contentOf(i), { Filter: 'JBIG2Decode' }) : context.flateStream(contentOf(i))
+    page.node.set(name('Contents'), context.register(content))
+    page.node.set(name('Resources'), context.obj({ Font: { F1: font.ref }, XObject: XObject as Record<string, PDFRef> }))
+  })
+  return doc.save()
+}
+
+const deleteSecond = async (bytes: Uint8Array) => runEdit(await bytes, { type: 'organize.deletePages', pages: [2] })
+
+describe('things two lists both name', () => {
+  it('stop a deletion when a page that cannot be read names them', async () => {
+    const bytes = await separate(([a, b]) => [{ Fm1: a, Fm2: b }, { Fm2: b }], (i) => `/Fm${i + 1} Do`, 0)
+    await expect(deleteSecond(bytes)).rejects.toThrow('cannot be deleted')
+    const source = await PDFDocument.load(bytes)
+    await expect(copyPagesInto(await PDFDocument.create(), source, [0])).rejects.toThrow('cannot be taken out')
+  })
+
+  it('do not stop it when only the font is shared', async () => {
+    const bytes = await separate(([a, b]) => [{ Fm1: a }, { Fm2: b }], (i) => `/Fm${i + 1} Do`, 0)
+    const all = await contents((await deleteSecond(bytes)).bytes)
+    expect(all).not.toContain('FORMSECRET2')
+  })
+
+  it('include what a form that cannot be read draws with', async () => {
+    const wrapped = (forms: PDFRef[], context: PDFDocument['context']) => {
+      const wrap = context.register(
+        context.stream('/Fm2 Do', {
+          Type: 'XObject',
+          Subtype: 'Form',
+          BBox: [0, 0, 300, 400],
+          Resources: { XObject: { Fm2: forms[1] } },
+          Filter: 'JBIG2Decode'
+        })
+      )
+      return [{ Wrap: wrap }, { Fm2: forms[1] }]
+    }
+    const bytes = await separate(wrapped, (i) => (i ? '/Fm2 Do' : '/Wrap Do'))
+    await expect(deleteSecond(bytes)).rejects.toThrow('cannot be deleted')
+  })
+
+  it('are matched however their names are written', async () => {
+    // "A 1" and "B 2", and an ordinary name with one letter written as #xx.
+    const bytes = await separate(
+      ([a, b, c]) => {
+        const all = { 'A#201': a, 'B#202': b, Fm3: c }
+        return [all, all]
+      },
+      (i) => (i ? '/B#202 Do' : '/A#201 Do /Fm#33 Do')
+    )
+    const all = await contents((await deleteSecond(bytes)).bytes)
+    expect(all).not.toContain('FORMSECRET2')
+    expect(all).toContain('FORMSECRET1')
+    expect(all).toContain('FORMSECRET3')
+  })
+})
+
+describe('elements above a removed page', () => {
+  it('no longer repeat its words', async () => {
+    const doc = await PDFDocument.create()
+    const { context } = doc
+    const pages = [1, 2].map(() => doc.addPage([300, 400]))
+    const [root, top, middle] = [context.nextRef(), context.nextRef(), context.nextRef()]
+    const leaf = (i: number) =>
+      context.register(context.obj({ Type: 'StructElem', S: 'Span', P: middle, Pg: pages[i].ref, K: 0 }))
+    context.assign(
+      middle,
+      context.obj({ Type: 'StructElem', S: 'Div', P: top, K: [leaf(0), leaf(1)], Alt: PDFString.of('MIDDLEWORDS') })
+    )
+    context.assign(
+      top,
+      context.obj({ Type: 'StructElem', S: 'Sect', P: root, K: middle, ActualText: PDFString.of('TOPWORDS') })
+    )
+    context.assign(root, context.obj({ Type: 'StructTreeRoot', K: top }))
+    doc.catalog.set(name('StructTreeRoot'), root)
+    const all = await contents((await deleteSecond(await doc.save())).bytes)
+    expect(all).not.toContain('MIDDLEWORDS')
+    expect(all).not.toContain('TOPWORDS')
+  })
+})

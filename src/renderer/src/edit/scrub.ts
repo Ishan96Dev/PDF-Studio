@@ -14,7 +14,7 @@ import {
   type PDFDocument,
   type PDFObject
 } from '@cantoo/pdf-lib'
-import { listsOf, SPOKEN, trimResources } from '../features/protect/pdfpage'
+import { drawnFrom, SPOKEN, trimResources } from '../features/protect/pdfpage'
 
 const name = PDFName.of
 
@@ -100,13 +100,13 @@ function unshare(doc: PDFDocument, dead: Map<PDFRef, PDFDict>): void {
   // Lists shared between pages directly would keep a removed page's things too.
   if (!shared.length && !removed) return
   // What a removed page could draw with.
-  const theirs = new Set(
-    removed ? [...shared, ...dead.values()].flatMap((node) => listsOf(node.lookup(name('Resources')))) : []
-  )
+  const theirs = new Set<PDFObject>()
+  if (removed) for (const node of [...shared, ...dead.values()]) drawnFrom(node.lookup(name('Resources')), theirs)
   doc.getPages().forEach((page, i) => {
     const inherited = page.node.Resources()
     if (trimResources(page)) return
-    if (listsOf(inherited).some((list) => theirs.has(list))) {
+    // What it has now: the whole list if its own content could not be read.
+    if ([...drawnFrom(page.node.Resources())].some((thing) => theirs.has(thing))) {
       throw new Error(
         `Page ${i + 1} cannot be read and shares pictures and fonts with a removed page, so that page cannot be deleted.`
       )
@@ -306,7 +306,7 @@ function scrubStructure(doc: PDFDocument, dead: Map<PDFRef, PDFDict>, gone: Set<
   const visited = new Set<PDFObject>()
   const onDead = (page: PDFObject | undefined): boolean => page instanceof PDFRef && dead.has(page)
   // False if nothing of the element is left.
-  const stays = (entry: PDFObject, inherited: PDFObject | undefined): boolean => {
+  const stays = (entry: PDFObject, inherited: PDFObject | undefined, above: PDFDict[]): boolean => {
     const value = context.lookup(entry)
     if (value instanceof PDFNumber) return !onDead(inherited)
     if (!(value instanceof PDFDict)) return true
@@ -319,10 +319,11 @@ function scrubStructure(doc: PDFDocument, dead: Map<PDFRef, PDFDict>, gone: Set<
     const held = value.get(name('K'))
     const list = context.lookup(held)
     const kids = list instanceof PDFArray ? list.asArray() : held ? [held] : []
-    const kept = kids.filter((kid) => stays(kid, page))
+    const kept = kids.filter((kid) => stays(kid, page, [...above, value]))
     if (kept.length !== kids.length) {
       value.set(name('K'), context.obj(kept))
-      for (const key of SPOKEN) value.delete(name(key))
+      // Those above repeat its words too.
+      for (const element of [...above, value]) for (const key of SPOKEN) element.delete(name(key))
     }
     const empty = kids.length ? !kept.length : onDead(value.get(name('Pg')))
     if (empty && entry instanceof PDFRef) gone.add(entry)
@@ -332,7 +333,7 @@ function scrubStructure(doc: PDFDocument, dead: Map<PDFRef, PDFDict>, gone: Set<
   if (top) {
     const list = context.lookup(top)
     const kids = list instanceof PDFArray ? list.asArray() : [top]
-    root.set(name('K'), context.obj(kids.filter((kid) => stays(kid, undefined))))
+    root.set(name('K'), context.obj(kids.filter((kid) => stays(kid, undefined, []))))
   }
   const numbers = new Set<PDFObject>()
   const clear = (node: PDFObject | undefined): void => {
