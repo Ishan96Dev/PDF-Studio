@@ -1,14 +1,10 @@
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { chosenLayers } from './layers'
+import { free, keepPicture, takePicture } from './pictureCache'
 import styles from './PageView.module.css'
 import { useView } from './state'
 import { outputScale } from './zoom'
-
-// A canvas keeps its memory until it is collected, unless it is emptied.
-const free = (canvas: HTMLCanvasElement | null | undefined): void => {
-  if (canvas) canvas.width = canvas.height = 0
-}
 
 // The screen's pixels per CSS pixel; it changes when the window changes screen.
 function usePixelRatio(): number {
@@ -42,10 +38,25 @@ export function PagePicture({ sessionId, doc, number, scale, rotation }: Props) 
   // Settles when the latest drawing is over, however it ended.
   const drawing = useRef<Promise<unknown>>(Promise.resolve())
 
+  // What is on show, for when it leaves the screen.
+  const shown = useRef({ rotation, scale })
+
+  // A page seen before is there from the first frame.
+  useLayoutEffect(() => {
+    const canvas = takePicture(sessionId, number, rotation, scale)
+    if (!canvas) return
+    shown.current = { rotation, scale }
+    paper.current!.replaceChildren(canvas)
+    // Only on arrival; later changes are drawn over what is there.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // The old picture stays, stretched, until the new one is ready.
   useEffect(() => {
     let task: RenderTask | undefined
     let left = false
+    // It has been on show, and may since have left the screen and be kept.
+    let placed = false
     let canvas: HTMLCanvasElement | undefined
     const host = paper.current!
     drawing.current = (async () => {
@@ -68,6 +79,8 @@ export function PagePicture({ sessionId, doc, number, scale, rotation }: Props) 
       if (left) return
       const old = host.querySelector('canvas')
       host.replaceChildren(canvas)
+      placed = true
+      shown.current = { rotation, scale }
       free(old)
       setFailed(false)
     })()
@@ -77,20 +90,30 @@ export function PagePicture({ sessionId, doc, number, scale, rotation }: Props) 
         console.error(error)
         setFailed(true)
       })
-      // One that was cancelled or failed is never shown.
-      .finally(() => canvas?.parentNode !== host && free(canvas))
+      // One that was cancelled or failed is never shown, and is emptied.
+      .finally(() => placed || free(canvas))
     return () => {
       left = true
       task?.cancel()
     }
   }, [doc, number, scale, rotation, ratio, layers])
 
-  // Leaving the view gives the memory back: the picture, and what PDF.js keeps
-  // to draw it again. Declared after the drawing, so that is cancelled first.
-  useEffect(() => {
+  // Leaving the view gives up the picture, and what PDF.js keeps to draw it
+  // again. Declared after the drawing, so that is cancelled first. The picture
+  // goes only when the element does: when an edit brings a new document, the old
+  // one stays on screen until the new one is drawn.
+  useLayoutEffect(() => {
     const host = paper.current!
     return () => {
-      free(host.querySelector('canvas'))
+      const canvas = host.querySelector('canvas')
+      if (!canvas) return
+      canvas.remove()
+      keepPicture({ canvas, sessionId, number, ...shown.current })
+    }
+  }, [sessionId, number])
+
+  useEffect(() => {
+    return () => {
       void drawing.current
         .then(async () => (await doc.getPage(number)).cleanup())
         // A closed document has already let everything go.

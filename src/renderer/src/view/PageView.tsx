@@ -37,8 +37,7 @@ function Document({ session }: { session: Session }) {
   useFocusPages()
   useScrollKeys(session.id)
   useCopyText(session.doc)
-  // The reader keeps each page's text, so a changed document starts it again.
-  return session.reader ? <ReaderView key={session.revision} session={session} /> : <Pages session={session} />
+  return session.reader ? <ReaderView session={session} /> : <Pages session={session} />
 }
 
 function Pages({ session }: { session: Session }) {

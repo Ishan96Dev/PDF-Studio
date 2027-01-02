@@ -4,7 +4,7 @@ import { useSessions } from '../doc/session'
 import '../features'
 import { useProtect } from '../features/protect/store'
 import { registry } from '../features/registry'
-import { CommandPalette, Toaster, toast } from '../ui'
+import { CommandPalette, Toaster, toast, TooltipLayer } from '../ui'
 import { AppearanceDialog } from './AppearanceDialog'
 import { BusyDialog } from './busy'
 import { requestWindowClose } from './closing'
@@ -61,6 +61,11 @@ function useUnsaved(): void {
   }, [])
 }
 
+// So that the arrow and page keys scroll Home without a click first.
+const takeKeys = (element: HTMLElement | null): void => {
+  if (element && document.activeElement === document.body) element.focus({ preventScroll: true })
+}
+
 export function App() {
   const [gallery, setGallery] = useState(false)
   const hasDocuments = useSessions((s) => s.sessions.length > 0)
@@ -98,7 +103,7 @@ export function App() {
             {active || standalone ? (
               <Workspace session={active ?? null} />
             ) : (
-              <main className="canvas">
+              <main className="canvas" tabIndex={-1} ref={takeKeys}>
                 <Home />
               </main>
             )}
@@ -117,6 +122,7 @@ export function App() {
         <Dialog key={i} />
       ))}
       <Toaster />
+      <TooltipLayer />
     </div>
   )
 }

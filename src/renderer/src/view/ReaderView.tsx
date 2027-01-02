@@ -5,17 +5,29 @@ import styles from './PageView.module.css'
 import { reflow, type Block, type TextPiece } from './reflow'
 import { useView } from './state'
 
+// The text already read, so that coming back to it shows it at once.
+const readBefore = new WeakMap<PDFDocumentProxy, Map<number, Block[]>>()
+
 function ReaderPage({ doc, number, near }: { doc: PDFDocumentProxy; number: number; near: boolean }) {
-  const [blocks, setBlocks] = useState<Block[] | null>(null)
+    // The text, and the document it was read from: after an edit the old text
+  // stays until the new is read.
+  const [read, setRead] = useState<{ doc: PDFDocumentProxy; blocks: Block[] } | null>(() => {
+    const blocks = readBefore.get(doc)?.get(number)
+    return blocks ? { doc, blocks } : null
+  })
+  const blocks = read?.blocks
   useEffect(() => {
-    if (!near || blocks) return
+    if (!near || read?.doc === doc) return
     let left = false
     void (async () => {
       const content = await (await doc.getPage(number)).getTextContent()
-      if (!left) setBlocks(reflow(content.items.filter((item) => 'str' in item) as TextPiece[]))
+      if (left) return
+      const blocks = reflow(content.items.filter((item) => 'str' in item) as TextPiece[])
+      readBefore.set(doc, (readBefore.get(doc) ?? new Map()).set(number, blocks))
+      setRead({ doc, blocks })
     })().catch((error) => !left && console.error(error))
     return () => void (left = true)
-  }, [doc, number, near, blocks])
+  }, [doc, number, near, read])
 
   return (
     <section className={styles.section} data-page={number} aria-label={`Page ${number}`}>
@@ -64,7 +76,7 @@ export function ReaderView({ session }: { session: Session }) {
     if (!settling.current) return
     // Measured from the first page, so page 1 shows the top of the sheet.
     const sections = column.current!.children as HTMLCollectionOf<HTMLElement>
-    scroller.current!.scrollTop = sections[page - 1].offsetTop - sections[0].offsetTop
+    scroller.current!.scrollTop = sections[Math.min(page, sections.length) - 1].offsetTop - sections[0].offsetTop
     lastTop.current = scroller.current!.scrollTop
   })
 

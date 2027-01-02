@@ -1,5 +1,7 @@
 appId: com.pdfstudio.app
 productName: PDF Studio
+# In the installer and the properties of the .exe.
+copyright: Copyright © 2027 Ishan Chakraborty
 directories:
   output: release
   buildResources: build

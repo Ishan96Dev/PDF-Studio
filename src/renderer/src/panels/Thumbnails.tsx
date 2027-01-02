@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Session } from '../doc/session'
 import type { Size } from '../view/layout'
 import { PagePicture } from '../view/PagePicture'
@@ -58,19 +58,32 @@ const Thumbnail = memo(
   // The session changes as pages are read; only what is drawn matters here.
   (a, b) =>
     a.session.id === b.session.id &&
+    a.session.doc === b.session.doc &&
     a.session.rotation === b.session.rotation &&
     a.size === b.size &&
     a.near === b.near &&
     a.current === b.current
 )
 
+// Where each document's list was, so that it comes back drawn and in place.
+const places = new WeakMap<object, { near: ReadonlySet<number>; top: number }>()
+
 export function Thumbnails({ session }: { session: Session }) {
   const sizes = usePageSizes(session.doc)
   const list = useRef<HTMLOListElement>(null)
   const [most] = useState(thumbWidth)
   // Only what is near the visible part of the list is drawn.
-  const [near, setNear] = useState<ReadonlySet<number>>(() => new Set())
+  const key: object = session.history ?? session.doc
+  const [near, setNear] = useState<ReadonlySet<number>>(() => places.get(key)?.near ?? new Set())
   const count = sizes?.length ?? 0
+
+  useLayoutEffect(() => {
+    const element = list.current
+    if (!element) return
+    element.scrollTop = places.get(key)?.top ?? 0
+    return () => void places.set(key, { near: places.get(key)?.near ?? new Set(), top: element.scrollTop })
+  }, [key, count > 0])
+  useEffect(() => void places.set(key, { near, top: list.current?.scrollTop ?? 0 }), [key, near])
 
   useEffect(() => {
     if (!count) return

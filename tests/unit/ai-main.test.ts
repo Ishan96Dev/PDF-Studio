@@ -206,7 +206,7 @@ describe('a key stays with its host', () => {
 describe('model lists', () => {
   it('reads each shape', async () => {
     reply = () => json(200, { data: [{ id: 'b' }, { id: 'a' }] })
-    expect(await ai.listModels({ provider: 'nvidia' })).toEqual({ models: ['a', 'b'] })
+    expect((await ai.listModels({ provider: 'nvidia' })).models.map((m) => m.id)).toEqual(['a', 'b'])
     expect(calls[0].headers.authorization).toBeUndefined()
     await ai.testKey({ provider: 'google', key: 'AIzaSECRET55555555555555', model: 'g' })
     reply = () =>
@@ -216,12 +216,14 @@ describe('model lists', () => {
           { name: 'models/embed', supportedGenerationMethods: ['embedContent'] }
         ]
       })
-    expect(await ai.listModels({ provider: 'google' })).toEqual({ models: ['gemini-a'] })
+    expect((await ai.listModels({ provider: 'google' })).models.map((m) => m.id)).toEqual(['gemini-a'])
   })
 
-  it('says why there is none, without the provider\u2019s own words', async () => {
+  it('says why there is none, without the key', async () => {
     reply = () => json(401, { error: 'SECRET' })
-    expect(await ai.listModels({ provider: 'nvidia' })).toEqual({ models: [], error: 'Invalid key' })
+    const answer = await ai.listModels({ provider: 'nvidia' })
+    expect(answer.error).toMatch(/did not accept the key/)
+    expect(JSON.stringify(answer)).not.toContain('SECRET')
   })
 })
 
@@ -238,7 +240,8 @@ describe('chat', () => {
     reply = () => sse({ choices: [{ delta: { reasoning_content: 'hmm' } }] }, { choices: [{ delta: { content: 'Hel' } }] }, { choices: [{ delta: { content: 'lo' } }] }, '[DONE]')
     const send = vi.fn()
     expect(await ai.chat(ask, send)).toEqual({ text: 'Hello' })
-    expect(send.mock.calls.map((c) => c[1])).toEqual([{ id: 'r1', text: 'Hel' }, { id: 'r1', text: 'lo' }])
+    expect(send.mock.calls.map((c) => c[1])).toEqual([
+      { id: 'r1', text: 'hmm', thinking: true },{ id: 'r1', text: 'Hel' }, { id: 'r1', text: 'lo' }])
     expect(calls[0].body).toMatchObject({
       stream: true,
       messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: 'hi' }]

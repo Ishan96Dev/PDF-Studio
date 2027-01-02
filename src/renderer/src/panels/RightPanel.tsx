@@ -83,7 +83,7 @@ export function RightPanel({ session }: { session: Session }) {
         </Tabs.List>
         {tabs.map(({ value, Content }) => (
           <Tabs.Content key={value} value={value} className={styles.content} tabIndex={-1}>
-            <Content session={session} />
+            <Content key={session.revision} session={session} />
           </Tabs.Content>
         ))}
       </Tabs.Root>

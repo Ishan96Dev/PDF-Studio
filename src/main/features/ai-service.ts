@@ -2,12 +2,15 @@
 // can be tried with a fake network.
 import { readFileSync } from 'node:fs'
 import {
+  isCloudModel,
+  isLocal,
   NVIDIA_MODEL,
   PROVIDER_IDS,
   type AiChatResult,
   type AiImage,
   type AiMessage,
   type AiSettingsView,
+  type Effort,
   type KeyStatus,
   type ProviderId
 } from '../../shared/features/ai'
@@ -25,9 +28,12 @@ export type AiDeps = { file: string; fetch: Fetch; secrets: Secrets; builtInKey(
 // `url` binds a custom key to the host it was given for.
 type Stored = { data: string; hint: string; url?: string }
 
+const EFFORTS: Effort[] = ['auto', 'off', 'low', 'medium', 'high']
+
 type State = {
   provider: ProviderId
   mask: boolean
+  effort: Effort
   customUrl: string
   models: Partial<Record<ProviderId, string>>
   keys: Partial<Record<ProviderId, Stored>>
@@ -68,6 +74,7 @@ function read(file: string): State {
   return {
     provider: PROVIDER_IDS.includes(saved.provider!) ? saved.provider! : 'nvidia',
     mask: saved.mask !== false,
+    effort: EFFORTS.includes(saved.effort!) ? saved.effort! : 'auto',
     customUrl: checkUrl(saved.customUrl) ?? '',
     models: saved.models ?? {},
     keys: saved.keys ?? {},
@@ -125,6 +132,7 @@ export function createAiService({ file, fetch, secrets, builtInKey }: AiDeps) {
     return {
       provider: state.provider,
       mask: state.mask,
+      effort: state.effort,
       customUrl: state.customUrl,
       accepted: PROVIDER_IDS.filter((p) => state.accepted.includes(noticeName(state, p))),
       providers
@@ -161,6 +169,10 @@ export function createAiService({ file, fetch, secrets, builtInKey }: AiDeps) {
         if (typeof patch.mask !== 'boolean') invalid()
         state.mask = patch.mask as boolean
       }
+      if (patch.effort !== undefined) {
+        if (!EFFORTS.includes(patch.effort as Effort)) invalid()
+        state.effort = patch.effort as Effort
+      }
       if (patch.accept !== undefined) {
         const name = noticeName(state, providerId(patch.accept))
         if (!state.accepted.includes(name)) state.accepted.push(name)
@@ -186,11 +198,11 @@ export function createAiService({ file, fetch, secrets, builtInKey }: AiDeps) {
       const base = baseOf(provider, state.customUrl)
       if (!base) throw new Error('Enter the address first.')
       const key = given || keyOf(state, provider)
-      if (!key && provider !== 'custom') throw new Error('Add a key first.')
+      if (!key && provider !== 'custom' && !isLocal(provider)) throw new Error('Add a key first.')
       const model = modelOf(state, provider)
       // The address and model are kept even if the check fails.
       save(state)
-      const status = await check(fetch, { provider, base, key, model })
+      const { status, error } = await check(fetch, { provider, base, key, model })
 
       // Read again: something may have changed meanwhile.
       state = read(file)
@@ -208,7 +220,7 @@ export function createAiService({ file, fetch, secrets, builtInKey }: AiDeps) {
         state.status[provider] = status
         save(state)
       }
-      return { status, saved, settings: view(state) }
+      return { status, saved, settings: view(state), ...(error && { error }) }
     },
 
     removeKey: async (value: unknown) => {
@@ -227,7 +239,7 @@ export function createAiService({ file, fetch, secrets, builtInKey }: AiDeps) {
       const target = targetOf(state, provider)
       // NVIDIA's and OpenRouter's lists need no key, so none is sent.
       if (provider === 'nvidia' || provider === 'openrouter') target.key = ''
-      else if (!target.key && provider !== 'custom') return { models: [] }
+      else if (!target.key && provider !== 'custom' && !isLocal(provider)) return { models: [] }
       return models(fetch, target)
     },
 
@@ -256,17 +268,30 @@ export function createAiService({ file, fetch, secrets, builtInKey }: AiDeps) {
         return { mediaType, data } as AiImage
       })
 
+      const { reasoning, effort } = input
+      if (reasoning !== undefined && typeof reasoning !== 'boolean') invalid()
+      if (effort !== undefined && !EFFORTS.includes(effort as Effort)) invalid()
+
       const state = read(file)
-      if (!state.accepted.includes(noticeName(state, provider))) throw new Error('Accept the notice first.')
+      // What stays on this PC needs no notice. An Ollama cloud model does not stay.
+      const here = isLocal(provider) && !isCloudModel(modelOf(state, provider))
+      if (!here && !state.accepted.includes(noticeName(state, provider))) throw new Error('Accept the notice first.')
       const target = targetOf(state, provider)
-      if (!target.key && provider !== 'custom') throw new Error('Add a key in AI settings first.')
+      if (!target.key && provider !== 'custom' && !isLocal(provider)) throw new Error('Add a key in AI settings first.')
       if (!target.model) throw new Error('Choose a model first.')
 
       const stop = new AbortController()
       running.set(id as string, stop)
       try {
-        const result = await stream(fetch, target, { system: system as string, messages, images }, stop.signal, (text) =>
-          send('chunk', { id, text })
+        const asked = {
+          system: system as string,
+          messages,
+          images,
+          reasoning: reasoning as boolean | undefined,
+          effort: effort as Effort | undefined
+        }
+        const result = await stream(fetch, target, asked, stop.signal, (text, thinking) =>
+          send('chunk', { id, text, ...(thinking && { thinking }) })
         )
         const status = result.error ? result.status : result.cancelled ? undefined : 'Active'
         // A network that is down says nothing of the key.

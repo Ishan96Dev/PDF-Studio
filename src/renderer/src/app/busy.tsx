@@ -9,7 +9,8 @@ type Work = { label: string; done?: number; total?: number; shown: boolean; canc
 const useBusy = create<{ work: Work | null }>(() => ({ work: null }))
 
 // Quicker work than this is over before a dialog could be read.
-const PATIENCE = 300
+// Long enough that an ordinary edit never dims the window for an instant.
+const PATIENCE = 800
 
 // Resolves with the work's result, or undefined if it failed (the user is told)
 // or was cancelled.

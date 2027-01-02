@@ -4,3 +4,21 @@
   align-items: start;
   gap: var(--s6) var(--s4);
 }
+
+.about {
+  padding-top: var(--s3);
+  border-top: var(--border-width) solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+
+.about h3 {
+  margin: 0 0 var(--s1);
+  color: var(--text);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-title);
+}
+
+.about p {
+  margin: 0;
+}

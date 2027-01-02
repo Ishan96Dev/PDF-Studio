@@ -2,6 +2,7 @@
 import { cleanup, render, waitFor } from '@testing-library/react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { useSessions, type Session } from '../../src/renderer/src/doc/session'
 import { PageCanvas } from '../../src/renderer/src/view/PageCanvas'
 
 vi.mock('pdfjs-dist', () => ({
@@ -116,5 +117,59 @@ describe('canvases no longer shown', () => {
     renders[1].fail(new Error('broken'))
     await waitFor(() => expect(empty(renders[1].canvas)).toBe(true))
     vi.restoreAllMocks()
+  })
+})
+
+describe('a page whose document changes, as after an edit or undo', () => {
+  it('keeps the old picture on screen until the new one is drawn', async () => {
+    const before = fakeDoc()
+    const after = fakeDoc()
+    const { rerender, container } = render(view(before.doc, 1))
+    await waitFor(() => expect(before.renders).toHaveLength(1))
+    before.renders[0].finish()
+    await waitFor(() => expect(container.querySelector('canvas')).toBeTruthy())
+    rerender(view(after.doc, 1))
+    await waitFor(() => expect(after.renders).toHaveLength(1))
+    expect(container.querySelector('canvas')).toBe(before.renders[0].canvas)
+    expect(empty(before.renders[0].canvas)).toBe(false)
+    after.renders[0].finish()
+    await waitFor(() => expect(container.querySelector('canvas')).toBe(after.renders[0].canvas))
+    expect(empty(before.renders[0].canvas)).toBe(true)
+  })
+})
+
+describe('a page coming back, as after a tab switch', () => {
+  afterEach(() => useSessions.setState({ sessions: [] }))
+  const open = (): void => useSessions.setState({ sessions: [{ id: 's' } as Session] })
+
+  it('shows its last picture from the first frame', async () => {
+    open()
+    const { doc, renders } = fakeDoc()
+    const first = render(view(doc, 1))
+    await waitFor(() => expect(renders).toHaveLength(1))
+    renders[0].finish()
+    await waitFor(() => expect(first.container.querySelector('canvas')).toBeTruthy())
+    first.unmount()
+    const { container } = render(view(doc, 1))
+    // Not waited for: blank paper for even a frame is the fault.
+    expect(container.querySelector('canvas')).toBe(renders[0].canvas)
+    expect(empty(renders[0].canvas)).toBe(false)
+    await waitFor(() => expect(renders).toHaveLength(2))
+    renders[1].finish()
+    await waitFor(() => expect(container.querySelector('canvas')).toBe(renders[1].canvas))
+    expect(empty(renders[0].canvas)).toBe(true)
+  })
+
+  it('gives the picture up when its document is closed', async () => {
+    open()
+    const { doc, renders } = fakeDoc()
+    const { unmount, container } = render(view(doc, 1))
+    await waitFor(() => expect(renders).toHaveLength(1))
+    renders[0].finish()
+    await waitFor(() => expect(container.querySelector('canvas')).toBeTruthy())
+    unmount()
+    expect(empty(renders[0].canvas)).toBe(false)
+    useSessions.setState({ sessions: [] })
+    expect(empty(renders[0].canvas)).toBe(true)
   })
 })

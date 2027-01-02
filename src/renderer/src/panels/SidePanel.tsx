@@ -33,7 +33,8 @@ export function SidePanel({ session }: { session: Session }) {
         {PANELS.map(({ value, label, Content }) => (
           <Tabs.Content key={value} value={value} className={styles.panel} tabIndex={-1}>
             <h2 className={styles.heading}>{label}</h2>
-            <Content session={session} />
+            {/* Thumbnails redraw in place; the others read the document once. */}
+            <Content key={value === 'pages' ? 'pages' : session.revision} session={session} />
           </Tabs.Content>
         ))}
       </Tabs.Root>

@@ -1,7 +1,7 @@
 // The Ask panel: summaries and questions about the document in front.
 import { Settings, Sparkles, Square, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { AiSettingsView } from '../../../../shared/features/ai'
+import { isLocal, type AiSettingsView } from '../../../../shared/features/ai'
 import type { Session } from '../../doc/session'
 import { parsePageRange } from '../../read/pageRange'
 import { Button, Checkbox, IconButton, ProgressBar, RadioGroup, Tabs, TextInput, Toggle } from '../../ui'
@@ -9,9 +9,9 @@ import styles from './ai.module.css'
 import { Answer } from './Answer'
 import { ModelPicker } from './ModelPicker'
 import type { Style } from './prompt'
-import { ask, cancel, clearChat, destination, summarize, type Scope } from './run'
+import { ask, cancel, clearChat, destination, staysHere, summarize, type Scope } from './run'
 import { useSelection } from './selection'
-import { changeSettings, chatOf, loadSettings, openSettings, report, useAi, useChat } from './store'
+import { changeSettings, chatOf, loadSettings, modelInfo, openSettings, report, useAi, useChat } from './store'
 import { usePanelTab } from './tab'
 
 function Working({ session }: { session: Session }) {
@@ -25,7 +25,17 @@ function Working({ session }: { session: Session }) {
   )
 }
 
+// False only when the model is known not to take pictures.
+function useSeesImages(): boolean {
+  const settings = useAi((s) => s.settings)
+  // Read again when the list arrives.
+  useAi((s) => s.models)
+  const info = settings && modelInfo(settings)
+  return !info || !!info.vision
+}
+
 function Summarize({ session, ready }: { session: Session; ready: boolean }) {
+  const sees = useSeesImages()
   const { busy, summary } = useChat(session.id)
   const picked = useSelection((s) => s.picked)
   const selection = picked?.sessionId === session.id && picked.revision === session.revision ? picked : null
@@ -79,7 +89,8 @@ function Summarize({ session, ready }: { session: Session; ready: boolean }) {
       />
       <Checkbox
         label={scope === 'pages' ? 'Send page images (first 4)' : 'Send an image of the page'}
-        checked={images}
+        checked={images && sees}
+        disabled={!sees}
         onChange={setImages}
       />
       <Button
@@ -87,12 +98,12 @@ function Summarize({ session, ready }: { session: Session; ready: boolean }) {
         variant="primary"
         icon={<Sparkles />}
         disabled={!ready || !!busy || !chosen}
-        onClick={() => chosen && void summarize(session, chosen, style, images).catch(report)}
+        onClick={() => chosen && void summarize(session, chosen, style, images && sees).catch(report)}
       />
       {busy !== 'ask' && <Working session={session} />}
       {summary && (
         <>
-          {(summary.text || summary.error) && <Answer turn={summary} session={session} />}
+          {(summary.text || summary.error || summary.thinking) && <Answer turn={summary} session={session} />}
           {summary.text && !busy && (
             <Button label="Copy" onClick={() => void window.studio.copyText(summary.text).catch(report)} />
           )}
@@ -103,6 +114,7 @@ function Summarize({ session, ready }: { session: Session; ready: boolean }) {
 }
 
 function Ask({ session, ready }: { session: Session; ready: boolean }) {
+  const sees = useSeesImages()
   const { turns, busy } = useChat(session.id)
   const [question, setQuestion] = useState('')
   const [image, setImage] = useState(false)
@@ -118,7 +130,7 @@ function Ask({ session, ready }: { session: Session; ready: boolean }) {
     if (!asked || !ready || busy) return
     setQuestion('')
     const before = turns.length
-    void ask(session, asked, image)
+    void ask(session, asked, image && sees)
       // Taken back, as when the notice is declined: the words return to the box.
       .then(() => chatOf(session.id).turns.length === before && setQuestion((now) => now || asked))
       .catch(report)
@@ -132,10 +144,10 @@ function Ask({ session, ready }: { session: Session; ready: boolean }) {
             {turn.text}
           </p>
         ) : (
-          (turn.text || turn.error) && <Answer key={i} turn={turn} session={session} />
+          (turn.text || turn.error || turn.thinking) && <Answer key={i} turn={turn} session={session} />
         )
       )}
-      <div ref={end} />
+      <div ref={end} className={styles.end} />
       <div className={styles.composer}>
         {busy !== 'summary' && <Working session={session} />}
         <textarea
@@ -152,7 +164,12 @@ function Ask({ session, ready }: { session: Session; ready: boolean }) {
             go()
           }}
         />
-        <Checkbox label={`Send an image of page ${session.page}`} checked={image} onChange={setImage} />
+        <Checkbox
+          label={`Send an image of page ${session.page}`}
+          checked={image && sees}
+          disabled={!sees}
+          onChange={setImage}
+        />
         <div className={styles.row}>
           <Button label="Ask" variant="primary" disabled={!ready || !!busy || !question.trim()} onClick={go} />
           {turns.length > 0 && !busy && (
@@ -167,7 +184,7 @@ function Ask({ session, ready }: { session: Session; ready: boolean }) {
 function keyLine(settings: AiSettingsView): string | null {
   const { provider } = settings
   const { key, status, model } = settings.providers[provider]
-  if (key === 'none' && provider !== 'custom') return 'Add a key to use this provider.'
+  if (key === 'none' && provider !== 'custom' && !isLocal(provider)) return 'Add a key to use this provider.'
   if (!model) return 'Choose a model.'
   return status && status !== 'Active' ? `Key: ${status}` : null
 }
@@ -181,22 +198,26 @@ export function AskPanel({ session }: { session: Session }) {
 
   const { provider } = settings
   const { key, model } = settings.providers[provider]
-  const ready = !!model && (provider === 'custom' ? !!settings.customUrl : key !== 'none')
+  const ready = !!model && (provider === 'custom' ? !!settings.customUrl : isLocal(provider) || key !== 'none')
   const line = keyLine(settings)
   return (
     <div className={styles.panel}>
       <ModelPicker settings={settings} disabled={!!busy} />
       <div className={styles.row}>
-        <p className={styles.muted}>Text is sent to {destination(settings)}.</p>
+        <p className={styles.muted}>
+          {staysHere(settings) ? 'Text stays on this PC.' : `Text is sent to ${destination(settings)}.`}
+        </p>
         <IconButton label="AI settings" icon={<Settings />} onClick={openSettings} />
       </div>
       {line && <p className={styles.warning}>{line}</p>}
-      <Toggle
-        label="Hide sensitive items"
-        checked={settings.mask}
-        disabled={!!busy}
-        onChange={(mask) => void changeSettings({ mask }).catch(report)}
-      />
+      {!staysHere(settings) && (
+        <Toggle
+          label="Hide sensitive items"
+          checked={settings.mask}
+          disabled={!!busy}
+          onChange={(mask) => void changeSettings({ mask }).catch(report)}
+        />
+      )}
       <Tabs
         label="Summarize or ask"
         value={tab}

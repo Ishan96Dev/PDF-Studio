@@ -29,6 +29,12 @@ export function Answer({ turn, session }: { turn: Turn; session: Session }) {
   }
   return (
     <div className={styles.answer} data-selectable>
+      {turn.thinking && (
+        <details className={styles.thinking}>
+          <summary>{turn.text || turn.error ? 'Thinking' : 'Thinking…'}</summary>
+          <p>{turn.thinking}</p>
+        </details>
+      )}
       <Markdown components={components}>{linkPages(turn.text, session.doc.numPages)}</Markdown>
       {turn.error && (
         <p className={styles.error} role="alert">

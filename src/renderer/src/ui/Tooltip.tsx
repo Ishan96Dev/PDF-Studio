@@ -3,6 +3,19 @@ import { cloneElement, type ReactElement } from 'react'
 import { OVERLAY_OFFSET } from './overlay'
 import styles from './Tooltip.module.css'
 
+// Each key of a shortcut as a cap of its own; "Ctrl++" ends in the + key.
+export function Keys({ shortcut }: { shortcut: string }) {
+  return (
+    <span className={styles.keys}>
+      {shortcut.split(/\+(?!$)/).map((key, i) => (
+        <kbd key={i} className={styles.key}>
+          {key}
+        </kbd>
+      ))}
+    </span>
+  )
+}
+
 export function Tooltip({
   label,
   shortcut,
@@ -19,8 +32,9 @@ export function Tooltip({
         <Radix.Trigger asChild>{cloneElement(children, { title: '' })}</Radix.Trigger>
         <Radix.Portal>
           <Radix.Content className={styles.tooltip} sideOffset={OVERLAY_OFFSET} collisionPadding={OVERLAY_OFFSET}>
-            {label}
-            {shortcut && <kbd className={styles.shortcut}>{shortcut}</kbd>}
+            <span className={styles.label}>{label}</span>
+            {shortcut && <Keys shortcut={shortcut} />}
+            <Radix.Arrow className={styles.point} />
           </Radix.Content>
         </Radix.Portal>
       </Radix.Root>

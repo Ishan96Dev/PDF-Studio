@@ -4,6 +4,7 @@ import { applyAppearance } from '../theme/theme'
 import { Button, Dialog, RadioGroup, toast } from '../ui'
 import styles from './AppearanceDialog.module.css'
 import { useUi } from './commands'
+import { CREDIT } from './credit'
 
 const GROUPS: { key: keyof Appearance; label: string; options: string[] }[] = [
   { key: 'mode', label: 'Theme', options: ['light', 'dark', 'system'] },
@@ -47,6 +48,10 @@ export function AppearanceDialog() {
               options={group.options.map(named)}
             />
           ))}
+          <section className={styles.about} aria-labelledby="about-app">
+            <h3 id="about-app">About</h3>
+            <p>PDF Studio. {CREDIT}.</p>
+          </section>
         </div>
       )}
     </Dialog>

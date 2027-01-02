@@ -3,14 +3,86 @@
   display: flex;
   align-items: center;
   gap: var(--s2);
-  padding: var(--s1) var(--s2);
+  max-width: var(--tooltip-width);
+  padding: var(--s2) var(--s3);
+  border-color: var(--border-strong);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-small);
+  font-weight: var(--font-weight-control);
   line-height: var(--s4);
   user-select: none;
+  pointer-events: none;
 }
 
-.shortcut {
+.floating {
+  position: fixed;
+  z-index: var(--z-tooltip);
+  width: max-content;
+}
+
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.keys {
+  display: flex;
+  flex: none;
+  gap: var(--s1);
+}
+
+.key {
+  box-sizing: border-box;
+  min-width: var(--s5);
+  padding: 0 var(--s1);
+  border: var(--border-width) solid var(--border);
+  border-bottom-width: var(--focus-width);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
   color: var(--text-muted);
   font: inherit;
+  text-align: center;
+}
+
+/* A square turned, showing the two edges that face outwards. */
+.arrow {
+  position: absolute;
+  box-sizing: border-box;
+  width: var(--arrow-size);
+  height: var(--arrow-size);
+  translate: -50% 0;
+  rotate: 45deg;
+  background: var(--surface);
+  border: var(--border-width) solid transparent;
+}
+
+.floating[data-side='bottom'] .arrow {
+  top: calc(var(--arrow-size) / -2 - var(--border-width));
+  border-top-color: var(--border-strong);
+  border-left-color: var(--border-strong);
+}
+
+.floating[data-side='top'] .arrow {
+  bottom: calc(var(--arrow-size) / -2 - var(--border-width));
+  border-right-color: var(--border-strong);
+  border-bottom-color: var(--border-strong);
+}
+
+.point {
+  fill: var(--border-strong);
+}
+
+@media (forced-colors: active) {
+  .tooltip,
+  .key {
+    border-color: CanvasText;
+  }
+
+  .point {
+    fill: CanvasText;
+  }
+
+  .floating[data-side] .arrow {
+    display: none;
+  }
 }

@@ -138,3 +138,37 @@
   outline: var(--focus-width) solid var(--accent);
   outline-offset: var(--focus-offset);
 }
+
+.model {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s1);
+}
+
+.model > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.thinking {
+  margin-bottom: var(--s2);
+  padding: var(--s1) var(--s2);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+
+.thinking summary {
+  cursor: pointer;
+}
+
+.thinking p {
+  margin: var(--s2) 0 var(--s1);
+  white-space: pre-wrap;
+}
+
+/* The newest words are kept clear of the question box, which lies over the end. */
+.end {
+  scroll-margin-bottom: calc(var(--list-height) * 0.75);
+}

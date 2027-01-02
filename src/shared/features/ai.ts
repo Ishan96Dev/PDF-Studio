@@ -1,6 +1,15 @@
 // What the page may ask of the main process for the ai area. All network calls
 // are made there, and no key ever comes back from it.
-export const PROVIDER_IDS = ['nvidia', 'anthropic', 'openai', 'openrouter', 'google', 'custom'] as const
+export const PROVIDER_IDS = [
+  'nvidia',
+  'anthropic',
+  'openai',
+  'openrouter',
+  'google',
+  'ollama',
+  'lmstudio',
+  'custom'
+] as const
 
 export type ProviderId = (typeof PROVIDER_IDS)[number]
 
@@ -10,7 +19,35 @@ export const PROVIDER_NAMES: Record<ProviderId, string> = {
   openai: 'OpenAI',
   openrouter: 'OpenRouter',
   google: 'Google Gemini',
+  ollama: 'Ollama (on this PC)',
+  lmstudio: 'LM Studio (on this PC)',
   custom: 'Custom address'
+}
+
+// Servers on this PC. They need no key, and are only ever asked over loopback.
+export const isLocal = (provider: ProviderId): boolean => provider === 'ollama' || provider === 'lmstudio'
+
+// A model Ollama runs on its own servers rather than on this PC.
+export const isCloudModel = (model: string): boolean => /[:-]cloud$/i.test(model)
+
+// How much a model is asked to think. 'auto' leaves it to the model.
+export type Effort = 'auto' | 'off' | 'low' | 'medium' | 'high'
+
+export type Price = 'free-endpoint' | 'free-tier' | 'paid' | 'local'
+
+// A model and what is known about it. A missing tag means unknown, never "no".
+export type ModelInfo = {
+  id: string
+  price?: Price
+  reasoning?: boolean
+  vision?: boolean
+  ocr?: boolean
+  // Runs on a server, though it is reached through a local program.
+  cloud?: boolean
+  // Did not answer when last checked.
+  busy?: boolean
+  // The reasoning settings the provider accepts for it.
+  efforts?: Effort[]
 }
 
 export const NVIDIA_MODEL = 'qwen/qwen4-35b-a3b'
@@ -36,6 +73,7 @@ export type AiSettingsView = {
   provider: ProviderId
   // Sensitive items are replaced before sending.
   mask: boolean
+  effort: Effort
   // The custom OpenAI-compatible address, '' if none.
   customUrl: string
   // Providers whose first-use notice the user has accepted.
@@ -48,6 +86,7 @@ export type AiSettingsPatch = {
   model?: { provider: ProviderId; model: string }
   customUrl?: string
   mask?: boolean
+  effort?: Effort
   accept?: ProviderId
 }
 
@@ -64,12 +103,15 @@ export type AiChatRequest = {
   messages: AiMessage[]
   // Page images, sent with the last message.
   images?: AiImage[]
+  // The model thinks before answering: ask for the thinking to be shown.
+  reasoning?: boolean
+  effort?: Effort
 }
 
 export type AiChatResult = { text: string; cancelled?: boolean; status?: KeyStatus; error?: string }
 
 // The 'chunk' event.
-export type AiChunk = { id: string; text: string }
+export type AiChunk = { id: string; text: string; thinking?: boolean }
 
 export interface AiApi {
   getSettings(): Promise<AiSettingsView>
@@ -80,9 +122,9 @@ export interface AiApi {
     key?: string
     model?: string
     url?: string
-  }): Promise<{ status: KeyStatus; saved: boolean; settings: AiSettingsView }>
+  }): Promise<{ status: KeyStatus; saved: boolean; settings: AiSettingsView; error?: string }>
   removeKey(input: { provider: ProviderId }): Promise<AiSettingsView>
-  listModels(input: { provider: ProviderId }): Promise<{ models: string[]; error?: string }>
+  listModels(input: { provider: ProviderId }): Promise<{ models: ModelInfo[]; error?: string }>
   chat(request: AiChatRequest): Promise<AiChatResult>
   cancel(input: { id: string }): Promise<void>
 }

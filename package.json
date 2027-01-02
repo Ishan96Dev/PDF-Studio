@@ -1,9 +1,9 @@
 {
   "name": "pdf-studio",
   "productName": "PDF Studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "An all-in-one Windows PDF toolkit",
-  "author": "PDF Studio",
+  "author": "Ishan Chakraborty",
   "private": true,
   "main": "out/main/index.js",
   "engines": {
@@ -18,6 +18,7 @@
     "dist": "electron-vite build && electron-builder --win"
   },
   "devDependencies": {
+    "@lobehub/icons-static-svg": "^1.107.0",
     "@playwright/test": "1.66",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",

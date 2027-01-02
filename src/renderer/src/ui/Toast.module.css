@@ -20,12 +20,36 @@
   outline-offset: var(--focus-offset);
 }
 
+/* A raised card, edged and tinted by what kind of news it is. */
 .toast {
-  composes: pop from './Overlay.module.css';
+  --kind: var(--accent);
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--s3);
-  padding: var(--s3) var(--s3) var(--s3) var(--s4);
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: var(--s3) var(--s3) var(--s4);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-overlay);
+  font-size: var(--font-size-body);
+  app-region: no-drag;
+  animation: slide-in calc(var(--duration) * 2) cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+.toast[data-state='closed'] {
+  animation: slide-out var(--duration) ease-in forwards;
+}
+
+.success {
+  --kind: var(--success);
+}
+
+.error {
+  --kind: var(--danger);
 }
 
 .toast:focus-visible {
@@ -36,31 +60,92 @@
   translate: var(--radix-toast-swipe-move-x) 0;
 }
 
-.icon {
+.badge {
+  display: grid;
   flex: none;
+  place-items: center;
+  width: var(--s8);
+  height: var(--s8);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--kind) var(--toast-tint), transparent);
+  color: var(--kind);
+}
+
+.badge svg {
   width: var(--icon-size);
   height: var(--icon-size);
-  /* Centred on the first line of text. */
-  margin-top: var(--s1);
 }
 
-.info .icon {
-  color: var(--text-muted);
+.text {
+  flex: 1;
+  min-width: 0;
 }
 
-.success .icon {
-  color: var(--success);
-}
-
-.error .icon {
-  color: var(--danger);
+.title {
+  font-weight: var(--font-weight-title);
+  line-height: var(--s5);
 }
 
 .message {
-  flex: 1;
-  min-width: 0;
-  line-height: var(--s6);
+  color: var(--text-muted);
+  line-height: var(--s5);
   overflow-wrap: anywhere;
+}
+
+/* The time left before it goes. */
+.progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--track-size);
+  background: var(--kind);
+  transform-origin: left;
+  animation: drain var(--toast-time) linear forwards;
+}
+
+.progress[data-paused] {
+  animation-play-state: paused;
+}
+
+@keyframes drain {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    translate: 100% 0;
+  }
+}
+
+@keyframes slide-out {
+  to {
+    opacity: 0;
+    translate: 100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .toast[data-state='closed'] {
+    animation: none;
+  }
+
+  .progress {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .toast {
+    border-color: CanvasText;
+  }
+
+  .progress {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
 }
 
 .close {

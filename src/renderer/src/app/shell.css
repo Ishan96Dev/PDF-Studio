@@ -1,4 +1,14 @@
 /* App shell layout. Values come from theme/tokens.css. */
+
+/* The window itself never scrolls, by wheel, keys, focus or scrollIntoView:
+   each screen has its own scrolling area. `clip`, unlike `hidden`, allows none. */
+html,
+body,
+#root {
+  height: 100%;
+  overflow: clip;
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -9,10 +19,11 @@ body {
 
 .app {
   display: grid;
-  grid-template-rows: var(--title-bar-height) 1fr;
+  grid-template-rows: var(--title-bar-height) minmax(0, 1fr);
   /* Never wider than the window, however much the tabs hold. */
   grid-template-columns: minmax(0, 1fr);
-  height: 100vh;
+  height: 100%;
+  overflow: clip;
 }
 
 .title-bar {
@@ -44,10 +55,16 @@ body {
   min-height: 0;
 }
 
+.canvas:focus {
+  outline: none;
+}
+
 .canvas {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* Wheel and keys still scroll; no bar is drawn. */
+  scrollbar-width: none;
   background-image: var(--pattern-image);
   background-size: var(--pattern-size);
 }

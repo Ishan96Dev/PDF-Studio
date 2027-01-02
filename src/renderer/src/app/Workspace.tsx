@@ -63,12 +63,13 @@ export function Workspace({ session }: { session: Session | null }) {
   const View = def?.View
   const Toolbar = def?.Toolbar
   const ask = session && registry.ask && asking
-  // Read again once the document has changed.
+  // A task's own panel is read again once the document has changed. The side and
+  // right panels stay, and renew what they show themselves, so nothing blinks.
   const version = session && `${session.id}-${session.revision}`
   return (
     <div className={styles.workspace}>
       <Rail />
-      {session && !View && panels.side && <SidePanel key={`side-${version}`} session={session} />}
+      {session && !View && panels.side && <SidePanel key={`side-${session.id}`} session={session} />}
       <div className={styles.center}>
         {Toolbar && session ? (
           <Toolbar key={session.id} session={session} />
@@ -124,7 +125,7 @@ export function Workspace({ session }: { session: Session | null }) {
           </aside>
         )
       ) : (
-        session && panels.options && <RightPanel key={`options-${version}`} session={session} />
+        session && panels.options && <RightPanel key={`options-${session.id}`} session={session} />
       )}
       <LinkDialog />
     </div>

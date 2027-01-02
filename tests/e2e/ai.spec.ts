@@ -126,3 +126,49 @@ test('a key is tested, saved encrypted, masked and removable', async () => {
   await dialog.getByRole('button', { name: 'Remove key' }).click()
   await expect(dialog.getByText('No key. Local servers often need none.')).toBeVisible()
 })
+
+// Boxes in the panel or dialog that scroll on their own.
+const scrollers = (selector: string): Promise<number> =>
+  studio.page.evaluate((s) => {
+    const root = document.querySelector(s)!
+    return [root, ...root.querySelectorAll('*')].filter(
+      (el) => el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY) && el.tagName !== 'TEXTAREA'
+    ).length
+  }, selector)
+
+test('thinking is folded away from the answer, and only one thing scrolls', async () => {
+  const { page } = studio
+  await openAsk()
+  const panel = page.getByRole('complementary', { name: 'Ask' })
+  await panel.getByRole('tab', { name: 'Ask' }).click()
+  answer = `<think>Looking at page one.</think>${'Two months of notice [p. 1].\n\n'.repeat(30)}`
+  await panel.getByRole('textbox', { name: 'Question' }).fill('How much notice?')
+  await panel.getByRole('textbox', { name: 'Question' }).press('Enter')
+  await page.getByRole('dialog').getByRole('button', { name: 'Accept and send' }).click()
+  await expect(panel.getByText('Thinking', { exact: true })).toBeVisible()
+  await expect(panel.getByText('Looking at page one.')).toBeHidden()
+  await panel.getByText('Thinking', { exact: true }).click()
+  await expect(panel.getByText('Looking at page one.')).toBeVisible()
+  expect(await scrollers('aside[aria-label="Ask"]')).toBe(1)
+  await panel.getByRole('button', { name: 'AI settings' }).click()
+  expect(await scrollers('[role="dialog"]')).toBeLessThanOrEqual(1)
+})
+
+test('models are chosen from a list with logos, and settings fit the window', async () => {
+  const { page, complaints } = studio
+  await openAsk()
+  const panel = page.getByRole('complementary', { name: 'Ask' })
+  await panel.getByRole('button', { name: 'Model', exact: true }).click()
+  await expect(page.getByRole('option', { name: 'fake-2' })).toBeVisible()
+  await page.screenshot({ path: join(shots, 'ai-models-1024x700.png') })
+  await page.getByRole('option', { name: 'fake-2' }).click()
+  await expect(panel.getByRole('button', { name: 'Model', exact: true })).toContainText('fake-2')
+  await panel.getByRole('button', { name: 'Provider', exact: true }).click()
+  await expect(page.getByRole('option', { name: 'Google Gemini' })).toBeVisible()
+  await expect(page.getByRole('option', { name: /Ollama/ })).toBeVisible()
+  for (const mode of ['light', 'dark'] as const) {
+    await page.evaluate((m) => window.studio.setAppearance({ mode: m, accent: 'coral', density: 'comfortable', background: 'plain' }), mode)
+    await page.screenshot({ path: join(shots, `ai-providers-1024x700-${mode}.png`) })
+  }
+  expect(complaints).toEqual([])
+})

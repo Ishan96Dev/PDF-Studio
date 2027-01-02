@@ -48,6 +48,8 @@ const picture = (canvas: ReturnType<Page['locator']>) =>
 const inked = (canvas: ReturnType<Page['locator']>) =>
   canvas.evaluate((el) => {
     const { width, height } = el as HTMLCanvasElement
+    // Replaced by a newer drawing since it was found: it is looked for again.
+    if (!width) return false
     const data = (el as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, width, height).data
     for (let i = 0; i < data.length; i += 4) if (data[i] < 128 && data[i + 3] > 0) return true
     return false

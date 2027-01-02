@@ -5,7 +5,7 @@ import { useUi } from '../../app/commands'
 import { AskPanel } from './Panel'
 import { watchSelection } from './selection'
 import { SettingsDialog } from './SettingsDialog'
-import { dropChat, openSettings, useAi } from './store'
+import { discoverLocal, dropChat, openSettings, report, useAi } from './store'
 import { usePanelTab } from './tab'
 
 registerAsk({ Panel: AskPanel })
@@ -24,6 +24,9 @@ registerCommand({
 })
 
 watchSelection()
+
+// Ollama and LM Studio, if they are running.
+void discoverLocal().catch(report)
 
 // A closed document takes its conversation with it.
 useSessions.subscribe(({ sessions }) => {

@@ -64,7 +64,11 @@
   --day-size: 40px;
   --menu-width: 220px;
   --list-height: 320px;
-  --toast-width: 360px;
+  --toast-width: 380px;
+  --toast-tint: 14%;
+  --arrow-size: 8px;
+  --tooltip-width: 280px;
+  --z-tooltip: 400;
   --dialog-width: 440px;
   --palette-width: 560px;
   --palette-offset: 14vh;
@@ -79,7 +83,9 @@
   --ruler-size: var(--s6);
   --font-size-ruler: 10px;
   --reader-width: 680px;
-  --home-width: 880px;
+  --home-width: 1480px;
+  --job-width: 210px;
+  --recent-width: 360px;
   --tile-size: 56px;
   --tile-icon-size: 24px;
   /* Behind the page, a step away from the surfaces around it. */

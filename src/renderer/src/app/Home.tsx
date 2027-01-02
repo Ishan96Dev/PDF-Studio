@@ -5,6 +5,7 @@ import { useRecents, useSessions } from '../doc/session'
 import { Button, SearchBox, toast } from '../ui'
 import { registry, type JobDef } from '../features/registry'
 import { openFiles } from './commands'
+import { CREDIT } from './credit'
 import { runJobCard } from './jobs'
 import styles from './Home.module.css'
 
@@ -160,6 +161,8 @@ export function Home() {
           )}
         </div>
       </section>
+
+      <p className={styles.credit}>{CREDIT}</p>
     </div>
   )
 }

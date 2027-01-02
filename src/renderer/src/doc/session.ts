@@ -125,7 +125,10 @@ export const useSessions = create<Sessions>((set, get) => {
   const parse = async (
     name: string,
     bytes: Uint8Array,
-    known?: string
+    known?: string,
+    // A document already on show is read again without a progress indicator,
+    // which would flash over it at every edit and undo.
+    quiet = false
   ): Promise<{ doc: PDFDocumentProxy; password?: string } | undefined> => {
     let doc: PDFDocumentProxy | undefined
     let password: string | undefined
@@ -157,7 +160,7 @@ export const useSessions = create<Sessions>((set, get) => {
       })
     }
     const progress = { id: ++lastId, name }
-    useLoading.setState(({ files }) => ({ files: [...files, progress] }))
+    if (!quiet) useLoading.setState(({ files }) => ({ files: [...files, progress] }))
     try {
       // A copy: PDF.js hands what it is given to its worker.
       doc = await loadPdf(bytes.slice(), askPassword, stop.signal)
@@ -298,7 +301,7 @@ export const useSessions = create<Sessions>((set, get) => {
     show: async (id, snapshot, move) => {
       const name = find(id)?.name
       if (name === undefined) return
-      const loaded = await parse(name, snapshot.bytes, snapshot.password)
+      const loaded = await parse(name, snapshot.bytes, snapshot.password, true)
       if (!loaded) return
       if (!find(id)) return release(loaded.doc)
       await replace(id, loaded.doc, ({ history, onDisk, drafts }) => {

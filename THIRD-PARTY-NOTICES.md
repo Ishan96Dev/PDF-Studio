@@ -13,6 +13,7 @@ The build fails if a bundled package is missing from the first table.
 | @floating-ui/dom | 1.8.1 | MIT |
 | @floating-ui/react-dom | 2.1.10 | MIT |
 | @floating-ui/utils | 0.2.13 | MIT |
+| @lobehub/icons-static-svg | 1.107.0 | MIT |
 | @noble/hashes | 2.5.1 | MIT |
 | @pdf-lib/fontkit | 1.1.1 | MIT |
 | @peculiar/utils | 4.2.0 | MIT |
@@ -3090,3 +3091,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Provider and model logos
+
+The logos of AI providers and model families come from @lobehub/icons-static-svg
+(MIT License, Copyright (c) LobeHub). Each name and logo is a trademark of its
+owner. PDF Studio uses them only to say which provider or model is meant, and is
+not endorsed by or affiliated with those owners.
