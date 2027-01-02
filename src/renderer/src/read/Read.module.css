@@ -1,0 +1,86 @@
+/* Find and Properties, in the right panel. */
+.find {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.find > * {
+  width: 100%;
+}
+
+/* The count, and the arrows at the end of its line. */
+.results {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: var(--control-height);
+}
+
+.count {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding-top: var(--s3);
+  border-top: var(--border-width) solid var(--border);
+}
+
+.note {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: var(--s5);
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin: 0;
+}
+
+.row dt {
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+
+.row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  line-height: var(--s5);
+  user-select: text;
+}
+
+.unset {
+  color: var(--text-muted);
+}
+
+.heading {
+  margin: var(--s3) 0 0;
+  padding-top: var(--s4);
+  border-top: var(--border-width) solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-title);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.total {
+  margin: 0;
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-title);
+  font-variant-numeric: tabular-nums;
+}

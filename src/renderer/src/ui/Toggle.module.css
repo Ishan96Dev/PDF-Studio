@@ -1,0 +1,109 @@
+.row {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
+
+.row[data-disabled] {
+  opacity: var(--disabled-opacity);
+}
+
+.label {
+  padding-left: var(--s2);
+  line-height: var(--s5);
+  cursor: pointer;
+  user-select: none;
+}
+
+.track {
+  display: flex;
+  align-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--switch-width);
+  height: var(--s5);
+  padding: 0 var(--border-width);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    background-color var(--duration),
+    border-color var(--duration);
+}
+
+.row:not([data-disabled]):hover .track {
+  background: var(--hover);
+}
+
+.track[data-state='checked'] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.row:not([data-disabled]):hover .track[data-state='checked'] {
+  background: var(--accent-hover);
+}
+
+.track:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.track:disabled,
+.row[data-disabled] .label {
+  cursor: not-allowed;
+}
+
+.thumb {
+  width: var(--s3);
+  height: var(--s3);
+  margin-inline: var(--border-width);
+  border-radius: var(--radius-full);
+  background: var(--text-muted);
+  transition:
+    transform var(--duration),
+    background-color var(--duration),
+    width var(--duration);
+}
+
+.track:enabled:active .thumb {
+  width: var(--s4);
+}
+
+.thumb[data-state='checked'] {
+  background: var(--on-accent);
+  /* Track width less the thumb, its margins, the padding and the border. */
+  transform: translateX(calc(var(--switch-width) - var(--s3) - 6 * var(--border-width)));
+}
+
+.track:enabled:active .thumb[data-state='checked'] {
+  transform: translateX(calc(var(--switch-width) - var(--s4) - 6 * var(--border-width)));
+}
+
+/* Contrast themes drop author backgrounds, which is all the thumb is made of.
+   Adjustment is off so Windows keeps these system colours (the thumb inherits). */
+@media (forced-colors: active) {
+  .track {
+    forced-color-adjust: none;
+    background: Canvas !important;
+    border-color: CanvasText;
+  }
+
+  .thumb {
+    background: CanvasText;
+  }
+
+  .track[data-state='checked'] {
+    background: Highlight !important;
+    border-color: Highlight;
+  }
+
+  .thumb[data-state='checked'] {
+    background: HighlightText;
+  }
+
+  .track:focus-visible {
+    outline-color: CanvasText;
+  }
+}

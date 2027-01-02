@@ -1,0 +1,36 @@
+appId: com.pdfstudio.app
+productName: PDF Studio
+directories:
+  output: release
+  buildResources: build
+# Only the built app ships. Everything it needs is bundled into out/, and
+# package.json lists no runtime dependencies, so there is no node_modules.
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+extraResources:
+  - THIRD-PARTY-NOTICES.md
+npmRebuild: false
+publish: null
+win:
+  target:
+    - target: nsis
+      arch: x64
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: PDF Studio
+  artifactName: PDF-Studio-Setup-${version}.${ext}
+  installerSidebar: build/installerSidebar.bmp
+  uninstallerSidebar: build/installerSidebar.bmp
+  installerHeader: build/installerHeader.bmp
+  # The .pdf association is written by this script. electron-builder's own
+  # fileAssociations option would also take over the default value of .pdf.
+  include: build/installer.nsh
+  packElevateHelper: false
+  deleteAppDataOnUninstall: false

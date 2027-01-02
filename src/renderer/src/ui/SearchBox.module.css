@@ -1,0 +1,4 @@
+/* The app draws its own clear button. */
+.input::-webkit-search-cancel-button {
+  appearance: none;
+}

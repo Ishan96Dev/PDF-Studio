@@ -1,0 +1,100 @@
+.picker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+  width: var(--field-width);
+  max-width: 100%;
+}
+
+.picker[data-disabled] .legend,
+.picker[data-disabled] .swatches {
+  opacity: var(--disabled-opacity);
+}
+
+.legend {
+  font-weight: var(--font-weight-control);
+  line-height: var(--s5);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.swatch {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--swatch-size);
+  height: var(--swatch-size);
+  padding: 0;
+  /* Keeps white and black swatches visible on either theme. */
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition:
+    transform var(--duration),
+    box-shadow var(--duration);
+}
+
+.swatch:enabled:hover {
+  transform: scale(1.12);
+}
+
+.swatch:enabled:active {
+  transform: scale(0.94);
+}
+
+.swatch[data-state='checked'] {
+  box-shadow:
+    0 0 0 var(--focus-width) var(--surface),
+    0 0 0 calc(2 * var(--focus-width)) var(--text-muted);
+}
+
+.swatch:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--s1);
+}
+
+.swatch:disabled {
+  cursor: not-allowed;
+}
+
+.check {
+  display: grid;
+}
+
+.check svg {
+  width: var(--s3);
+  height: var(--s3);
+}
+
+.hexBox {
+  width: var(--hex-width);
+}
+
+.hex {
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The swatch colour is the content, so contrast themes must not replace it. */
+@media (forced-colors: active) {
+  .swatch {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+  }
+
+  /* The selection ring is a shadow, which contrast themes drop. */
+  .swatch[data-state='checked'] {
+    outline: var(--focus-width) solid Highlight;
+    outline-offset: var(--focus-offset);
+  }
+
+  .swatch:focus-visible {
+    outline: var(--focus-width) solid CanvasText;
+    outline-offset: var(--s1);
+  }
+}

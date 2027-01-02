@@ -1,0 +1,71 @@
+/* The floating surface shared by menus, lists, popovers and tooltips. */
+.pop {
+  box-sizing: border-box;
+  z-index: var(--z-overlay);
+  background: var(--surface);
+  color: var(--text);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+  font-size: var(--font-size-body);
+  animation: pop-in var(--duration) ease-out;
+  app-region: no-drag;
+}
+
+.pop:focus {
+  outline: var(--focus-width) solid transparent;
+}
+
+.pop[data-state='closed'] {
+  animation: pop-out var(--duration) ease-in;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    translate: 0 calc(-1 * var(--s1));
+    scale: 0.98;
+  }
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+/* Dims the window behind dialogs. */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  background: var(--scrim);
+  animation: fade-in var(--duration);
+  app-region: no-drag;
+}
+
+.scrim[data-state='closed'] {
+  animation: fade-out var(--duration);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop,
+  .pop[data-state='closed'],
+  .scrim,
+  .scrim[data-state='closed'] {
+    animation: none;
+  }
+}

@@ -1,0 +1,81 @@
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.group[data-disabled] {
+  opacity: var(--disabled-opacity);
+}
+
+.legend {
+  font-weight: var(--font-weight-control);
+  line-height: var(--s5);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
+
+.label {
+  padding-left: var(--s2);
+  line-height: var(--s5);
+  cursor: pointer;
+  user-select: none;
+}
+
+.radio {
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--check-size);
+  height: var(--check-size);
+  padding: 0;
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    border-color var(--duration),
+    transform var(--duration);
+}
+
+.group:not([data-disabled]) .row:hover .radio {
+  border-color: var(--accent);
+}
+
+.group:not([data-disabled]) .radio:active {
+  transform: scale(0.92);
+}
+
+.radio[data-state='checked'] {
+  border-color: var(--accent);
+}
+
+.radio:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.radio:disabled,
+.group[data-disabled] .label {
+  cursor: not-allowed;
+}
+
+.dot {
+  width: var(--s2);
+  height: var(--s2);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+/* Contrast themes drop author backgrounds, which is all the dot is made of. */
+@media (forced-colors: active) {
+  .dot {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}

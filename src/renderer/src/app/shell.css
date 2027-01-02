@@ -1,0 +1,72 @@
+/* App shell layout. Values come from theme/tokens.css. */
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--font-size-body);
+}
+
+.app {
+  display: grid;
+  grid-template-rows: var(--title-bar-height) 1fr;
+  /* Never wider than the window, however much the tabs hold. */
+  grid-template-columns: minmax(0, 1fr);
+  height: 100vh;
+}
+
+.title-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  /* The end padding keeps content clear of the native caption buttons. */
+  padding-inline: var(--s3) calc(100vw - env(titlebar-area-width, 100vw));
+  box-sizing: border-box;
+  background: var(--surface);
+  border-bottom: var(--border-width) solid var(--border);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-title);
+  user-select: none;
+  app-region: drag;
+}
+
+.title-mark {
+  width: var(--s3);
+  height: var(--s4);
+  border-radius: var(--border-width) var(--radius-sm) var(--border-width) var(--border-width);
+  background: var(--accent);
+  transition: background-color var(--duration);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.canvas {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background-image: var(--pattern-image);
+  background-size: var(--pattern-size);
+}
+
+.title-name {
+  flex: 1;
+}
+
+/* Buttons in the title bar must be clickable, not drag the window. */
+.title-actions {
+  display: flex;
+  gap: var(--s1);
+  padding-inline-end: var(--s2);
+  app-region: no-drag;
+}
+
+/* Smaller than a toolbar button, so the focus ring fits inside the bar.
+   Repeated to outrank IconButton's own size. */
+.title-actions > button.title-button {
+  width: calc(var(--control-height) - var(--s2));
+  height: calc(var(--control-height) - var(--s2));
+}

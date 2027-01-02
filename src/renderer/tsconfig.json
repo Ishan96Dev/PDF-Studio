@@ -1,0 +1,6 @@
+{
+  // Renderer code runs in a sandboxed page, so it must not see Node types.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "types": ["vite/client"] },
+  "include": ["src", "../shared"]
+}

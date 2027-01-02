@@ -1,0 +1,30 @@
+.overlay {
+  position: fixed;
+  z-index: var(--z-drop);
+  inset: var(--title-bar-height) 0 0;
+  display: flex;
+  padding: var(--s4);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  /* The window handlers take the drop; the overlay must not add drag events. */
+  pointer-events: none;
+}
+
+.frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+  border: var(--focus-width) dashed var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-title);
+}
+
+.frame svg {
+  width: var(--s8);
+  height: var(--s8);
+  color: var(--accent);
+}

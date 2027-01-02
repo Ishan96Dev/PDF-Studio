@@ -1,0 +1,80 @@
+.row {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
+
+.row[data-disabled] {
+  opacity: var(--disabled-opacity);
+}
+
+/* The padding belongs to the label, so the gap is clickable too. */
+.label {
+  padding-left: var(--s2);
+  line-height: var(--s5);
+  cursor: pointer;
+  user-select: none;
+}
+
+.box {
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--check-size);
+  height: var(--check-size);
+  padding: 0;
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--on-accent);
+  cursor: pointer;
+  transition:
+    background-color var(--duration),
+    border-color var(--duration),
+    transform var(--duration);
+}
+
+.row:not([data-disabled]):hover .box {
+  border-color: var(--accent);
+}
+
+.row:not([data-disabled]) .box:active {
+  transform: scale(0.92);
+}
+
+.box[data-state='checked'] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.row:not([data-disabled]):hover .box[data-state='checked'] {
+  background: var(--accent-hover);
+}
+
+.box:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.box:disabled,
+.row[data-disabled] .label {
+  cursor: not-allowed;
+}
+
+.indicator {
+  display: grid;
+}
+
+.indicator svg {
+  width: var(--s3);
+  height: var(--s3);
+}
+
+@media (forced-colors: active) {
+  .box[data-state='checked'] {
+    background: Highlight !important;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}

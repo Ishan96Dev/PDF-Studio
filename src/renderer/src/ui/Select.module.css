@@ -1,0 +1,53 @@
+.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 var(--s2) 0 var(--control-padding);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* As a form field it also takes the box style from Field. */
+.boxed {
+  width: 100%;
+}
+
+.trigger[data-disabled] {
+  background: var(--bg);
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
+
+.value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  display: grid;
+  color: var(--text-muted);
+}
+
+.chevron svg,
+.scroll svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.list {
+  min-width: var(--radix-select-trigger-width);
+  max-height: min(var(--list-height), var(--radix-select-content-available-height));
+}
+
+.scroll {
+  display: flex;
+  justify-content: center;
+  padding: var(--s1);
+  color: var(--text-muted);
+}
