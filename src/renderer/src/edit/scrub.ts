@@ -77,14 +77,38 @@ export const pagesOf = (doc: PDFDocument): Map<PDFRef, PDFDict> =>
   new Map(doc.getPages().map((page) => [page.ref, page.node as PDFDict]))
 
 export function scrub(doc: PDFDocument, before: Map<PDFRef, PDFDict> = new Map()): void {
-  const { context, catalog } = doc
+  const { context } = doc
   const live = new Set(doc.getPages().map((page) => page.ref))
   const dead = new Map<PDFRef, PDFDict>()
   for (const [ref, object] of context.enumerateIndirectObjects()) {
     if (object instanceof PDFDict && object.get(name('Type')) === name('Page') && !live.has(ref)) dead.set(ref, object)
   }
   for (const [ref, node] of before) if (!live.has(ref)) dead.set(ref, node)
-  if (!dead.size) return
+  if (dead.size) unlink(doc, dead)
+  unshare(doc, dead.size > 0)
+}
+
+// A list on the page tree keeps what any page ever drew. Each page is given its
+// own, cut down to what it draws, and the shared ones go.
+function unshare(doc: PDFDocument, removed: boolean): void {
+  const root = doc.catalog.Pages() as PDFDict
+  const shared = [root, ...doc.context.enumerateIndirectObjects().map(([, object]) => object)].filter(
+    (node): node is PDFDict =>
+      node instanceof PDFDict && (node === root || node.get(name('Type')) === name('Pages')) && node.has(name('Resources'))
+  )
+  // Lists shared between pages directly would keep a removed page's things too.
+  if (!shared.length && !removed) return
+  for (const page of doc.getPages()) {
+    const inherited = page.node.Resources()
+    trimResources(page)
+    // A page that could not be read keeps the whole list, now as its own.
+    if (inherited && !page.node.has(name('Resources'))) page.node.set(name('Resources'), inherited)
+  }
+  for (const node of shared) node.delete(name('Resources'))
+}
+
+function unlink(doc: PDFDocument, dead: Map<PDFRef, PDFDict>): void {
+  const { context, catalog } = doc
 
   const shown = new Set(doc.getPages().flatMap((page) => annotRefs(page.node)))
   const gone = new Set<PDFRef>(dead.keys())
@@ -262,9 +286,6 @@ export function scrub(doc: PDFDocument, before: Map<PDFRef, PDFDict> = new Map()
     }
   }
   for (const [ref, object] of context.enumerateIndirectObjects()) if (!gone.has(ref)) cut(object)
-
-  // Lists of pictures shared between pages would keep a removed page's own.
-  for (const page of doc.getPages()) trimResources(page)
 }
 
 // The structure tree repeats the words of the pages for screen readers.

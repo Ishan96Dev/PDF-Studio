@@ -6,16 +6,18 @@ import {
   PDFDocument,
   PDFName,
   PDFNumber,
+  PDFRef,
   PDFString,
   rgb,
   StandardFonts,
   type PDFFont,
   type PDFImage,
+  type PDFObject,
   type PDFPage
 } from '@cantoo/pdf-lib'
 import { openPdf } from '../../edit/pdf'
 import type { PdfRect } from '../overlay'
-import { invert, multiply, parseContent, splice, walk, type Matrix } from './content'
+import { invert, multiply, parseContent, splice, walk, type Matrix, type Op } from './content'
 import { collectGarbage, fromShown, name, ownResources, pageBox, pageContent, setPageContent, upright } from './pdfpage'
 
 export type Family = 'sans' | 'serif' | 'mono'
@@ -106,6 +108,78 @@ function fillColor(fill: string) {
   return rgb(a, a, a)
 }
 
+// What marked content and the structure tree say in place of the drawn text.
+const SPOKEN = ['ActualText', 'Alt', 'E']
+
+// An inline property list without them, and the number that ties it to the tree.
+function inline(token: string): { token: string; mcid?: number; changed: boolean } {
+  const parts = parseContent(`${token.slice(2, -2)} end`)[0].args
+  const kept: string[] = []
+  let mcid: number | undefined
+  let changed = false
+  for (let i = 0; i < parts.length; i += 2) {
+    if (SPOKEN.includes(parts[i].slice(1))) changed = true
+    else kept.push(parts[i], parts[i + 1])
+    if (parts[i] === '/MCID') mcid = Number(parts[i + 1])
+  }
+  return { token: `<<${kept.join(' ')}>>`, mcid, changed }
+}
+
+// Takes those words from everything around the instructions being changed, which
+// would otherwise go on saying what the line used to say.
+function unsay(page: PDFPage, ops: Op[], hits: number[], changes: Map<number, string>): void {
+  const open: number[] = []
+  const around = new Set<number>()
+  const wanted = new Set(hits)
+  ops.forEach((op, at) => {
+    if (op.name === 'BDC' || op.name === 'BMC') open.push(at)
+    else if (op.name === 'EMC') open.pop()
+    else if (wanted.has(at)) for (const outer of open) around.add(outer)
+  })
+  const mcids = new Set<number>()
+  const lists = page.node.Resources()?.lookup(name('Properties'))
+  for (const at of around) {
+    const [tag, properties] = ops[at].args
+    if (!properties) continue
+    if (properties.startsWith('<<')) {
+      const { token, mcid, changed } = inline(properties)
+      if (mcid !== undefined) mcids.add(mcid)
+      if (changed) changes.set(at, `${tag} ${token} BDC`)
+    } else if (lists instanceof PDFDict) {
+      const list = lists.lookup(name(properties.slice(1)))
+      if (!(list instanceof PDFDict)) continue
+      const mcid = list.lookup(name('MCID'))
+      if (mcid instanceof PDFNumber) mcids.add(mcid.asNumber())
+      for (const key of SPOKEN) list.delete(name(key))
+    }
+  }
+  if (mcids.size) unsayTree(page, mcids)
+}
+
+// The elements holding that marked content, and all those they are part of.
+function unsayTree(page: PDFPage, mcids: Set<number>): void {
+  const { context, catalog } = page.doc
+  const root = catalog.lookup(name('StructTreeRoot'))
+  if (!(root instanceof PDFDict)) return
+  const seen = new Set<PDFObject>()
+  const visit = (entry: PDFObject | undefined, on: PDFObject | undefined, above: PDFDict[]): void => {
+    const value = context.lookup(entry as PDFRef)
+    const mine = (mcid: PDFObject | undefined, where: PDFObject | undefined): void => {
+      if (where !== page.ref || !(mcid instanceof PDFNumber) || !mcids.has(mcid.asNumber())) return
+      for (const element of above) for (const key of SPOKEN) element.delete(name(key))
+    }
+    if (value instanceof PDFArray) for (const kid of value.asArray()) visit(kid, on, above)
+    else if (value instanceof PDFNumber) mine(value, on)
+    else if (value instanceof PDFDict && !seen.has(value)) {
+      seen.add(value)
+      const where = value.get(name('Pg')) ?? on
+      if (value.get(name('Type')) === name('MCR')) mine(value.lookup(name('MCID')), where)
+      else visit(value.get(name('K')), where, [...above, value])
+    }
+  }
+  visit(root.get(name('K')), undefined, [])
+}
+
 // Takes a line of text out of the page's instructions and writes another.
 export async function replaceLine(doc: PDFDocument, op: ReplaceLineOp): Promise<void> {
   const page = pageAt(doc, op.page)
@@ -123,6 +197,7 @@ export async function replaceLine(doc: PDFDocument, op: ReplaceLineOp): Promise<
     // ' and " also move to the next line, which must still happen.
     changes.set(hit.op, operator === "'" ? 'T*' : operator === '"' ? `${args[0]} Tw ${args[1]} Tc T*` : '')
   }
+  unsay(page, ops, hits.map((hit) => hit.op), changes)
   setPageContent(page, `q\n${splice(content, ops, changes)}\nQ\n`)
   if (!op.text) return
   const font = await fontFor(doc, op.style)

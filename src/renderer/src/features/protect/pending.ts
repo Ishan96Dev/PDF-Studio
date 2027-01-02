@@ -3,6 +3,7 @@
 import { runBusy } from '../../app/busy'
 import { confirm } from '../../app/confirm'
 import { outputChecks } from '../../doc/checks'
+import { settled } from '../../doc/edit'
 import { useSessions, type Session } from '../../doc/session'
 import { applyMarks } from './apply'
 import { keyOf, useProtect } from './store'
@@ -14,8 +15,9 @@ outputChecks.push((id) => {
   const session = find(id)
   if (!session || !marks.length || !key.startsWith(`${id}:`)) return null
   // Places marked before the document changed may no longer be the right ones.
-  const stale = key !== keyOf(session)
-  return async () => {
+  const isStale = (): boolean => key !== keyOf(find(id) ?? session)
+  const ask = async (): Promise<boolean> => {
+    const stale = isStale()
     const choice = await confirm({
       title: 'Marks are not applied',
       message: stale
@@ -29,6 +31,9 @@ outputChecks.push((id) => {
     })
     if (choice === 'without') return true
     if (choice !== 'apply') return false
+    // The pages may have changed while the question was open: then ask again.
+    await settled(id)
+    if (isStale()) return ask()
     const done = await runBusy('Removing the marked content', async (signal, progress) => {
       await applyMarks(find(id)!, marks, others, { signal, progress })
       return true
@@ -36,4 +41,5 @@ outputChecks.push((id) => {
     if (done) useProtect.setState({ marks: [] })
     return done === true
   }
+  return ask
 })

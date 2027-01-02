@@ -56,16 +56,18 @@ export const commitBytes = (
   })
 
 // Resolves once the edits under way are done.
-const settled = (id: string): Promise<void> => inTurn(id, async () => {})
+export const settled = (id: string): Promise<void> => inTurn(id, async () => {})
 
 // Makes a document ready to go out: what is being typed is written in, edits
 // under way are done, and what is still to be decided is asked. False if the
 // user, or a failed edit, says to stop. With `marks` false nothing is asked.
 export async function prepare(id: string, { marks = true }: { marks?: boolean } = {}): Promise<boolean> {
-  // Noted first: writing a draft in must not lose sight of them.
-  const asks = marks ? outputChecks.flatMap((check) => check(id) ?? []) : []
+  const check = () => (marks ? outputChecks.map((one) => one(id)) : [])
+  // Noted first too: an edit under way can take marks off the screen.
+  const early = check()
   if (!(await commitDrafts(id))) return false
   await settled(id)
+  const asks = check().flatMap((ask, i) => early[i] ?? ask ?? [])
   for (const ask of asks) if (!(await ask())) return false
   return true
 }

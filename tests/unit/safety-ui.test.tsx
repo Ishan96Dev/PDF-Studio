@@ -160,6 +160,47 @@ describe('marks not yet applied', () => {
     expect(applyMarks).toHaveBeenCalledTimes(1)
   })
 
+  const held = (): (() => void) => {
+    let release!: () => void
+    const wait = new Promise<void>((resolve) => (release = resolve))
+    runOp.mockImplementationOnce(async () => {
+      await wait
+      return { bytes: text('turned') }
+    })
+    return release
+  }
+
+  it('cannot be applied once an edit that was under way has changed the pages', async () => {
+    const id = await open('plain')
+    mark(id)
+    const release = held()
+    const edit = applyEdit(id, { type: 'x' })
+    const done = save(id)
+    await settle()
+    await act(async () => {
+      release()
+      await edit
+    })
+    await settle()
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
+    await press('Cancel')
+    expect(await done).toBe(false)
+    expect(applyMarks).not.toHaveBeenCalled()
+  })
+
+  it('are asked about again if the pages change while the question is open', async () => {
+    const id = await open('plain')
+    mark(id)
+    const done = save(id)
+    await settle()
+    await act(() => applyEdit(id, { type: 'x' }))
+    await press('Apply')
+    expect(applyMarks).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
+    await press('Cancel')
+    expect(await done).toBe(false)
+  })
+
   it('are asked about when a clean tab is closed', async () => {
     const id = await open('plain')
     mark(id)

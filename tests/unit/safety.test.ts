@@ -308,3 +308,131 @@ describe('compress', () => {
     expect(jpegOrientation(seen[0].data)).toBe(1)
   })
 })
+
+// Pages that list nothing themselves: what they draw with is on the tree above.
+async function inheriting(unreadable = false): Promise<Uint8Array> {
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const { context } = doc
+  const pages = [1, 2, 3].map(() => doc.addPage([300, 400]))
+  const forms = pages.map((_, i) =>
+    context.register(
+      context.flateStream(`BT /F1 12 Tf 20 300 Td (FORMSECRET${i + 1}) Tj ET`, {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 300, 400],
+        Resources: { Font: { F1: font.ref } }
+      })
+    )
+  )
+  pages.forEach((page, i) => {
+    const content =
+      unreadable && i === 0
+        ? context.stream('/Fm1 Do', { Filter: 'JBIG2Decode' })
+        : context.flateStream(`/Fm${i + 1} Do`)
+    page.node.set(name('Contents'), context.register(content))
+    page.node.delete(name('Resources'))
+  })
+  doc.catalog.Pages().set(name('Resources'), context.obj({ XObject: { Fm1: forms[0], Fm2: forms[1], Fm3: forms[2] } }))
+  return doc.save()
+}
+
+describe('lists shared from the page tree', () => {
+  const nodes = async (bytes: Uint8Array) =>
+    (await PDFDocument.load(bytes)).context
+      .enumerateIndirectObjects()
+      .flatMap(([, o]) => (o instanceof PDFDict && o.get(name('Type')) === name('Pages') ? [o] : []))
+
+  it('do not keep what a deleted page drew', async () => {
+    const result = await runEdit(await inheriting(), { type: 'organize.deletePages', pages: [2] })
+    const all = await contents(result.bytes)
+    expect(all).not.toContain('FORMSECRET2')
+    expect(all).toContain('FORMSECRET1')
+    expect(all).toContain('FORMSECRET3')
+    for (const node of await nodes(result.bytes)) expect(node.has(name('Resources'))).toBe(false)
+  })
+
+  it('are written on a page whose content cannot be read', async () => {
+    const result = await runEdit(await inheriting(true), { type: 'organize.deletePages', pages: [2] })
+    const doc = await PDFDocument.load(result.bytes)
+    const listed = doc.getPage(0).node.Resources()!.lookup(name('XObject'), PDFDict)
+    expect(listed.has(name('Fm1'))).toBe(true)
+    for (const node of await nodes(result.bytes)) expect(node.has(name('Resources'))).toBe(false)
+  })
+})
+
+// A tagged page, whose words are repeated for screen readers.
+async function tagged(): Promise<Uint8Array> {
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const { context } = doc
+  const page = doc.addPage([300, 400])
+  const line = (y: number, words: string) => `BT /F1 12 Tf 20 ${y} Td (${words}) Tj ET`
+  page.node.set(
+    name('Contents'),
+    context.register(
+      context.flateStream(
+        [
+          `/Span <</MCID 0 /ActualText (INLINEWORDS) /Alt <${Buffer.from('HEXWORDS').toString('hex')}>>> BDC`,
+          line(300, 'FIRSTLINE'),
+          'EMC',
+          '/Span /P0 BDC',
+          line(250, 'SECONDLINE'),
+          'EMC',
+          '/P <</MCID 1 /ActualText (KEPTWORDS)>> BDC',
+          line(200, 'kept'),
+          'EMC'
+        ].join('\n')
+      )
+    )
+  )
+  page.node.set(
+    name('Resources'),
+    context.obj({ Font: { F1: font.ref }, Properties: { P0: { MCID: 2, ActualText: PDFString.of('NAMEDWORDS') } } })
+  )
+  const root = context.nextRef()
+  const section = context.nextRef()
+  const element = (words: string, mcid: number) =>
+    context.register(
+      context.obj({ Type: 'StructElem', S: 'Span', P: section, Pg: page.ref, K: mcid, ActualText: PDFString.of(words) })
+    )
+  context.assign(
+    section,
+    context.obj({
+      Type: 'StructElem',
+      S: 'Sect',
+      P: root,
+      Alt: PDFString.of('SECTIONWORDS'),
+      K: [element('TREEONE', 0), element('TREEKEPT', 1), element('TREETWO', 2)]
+    })
+  )
+  context.assign(root, context.obj({ Type: 'StructTreeRoot', K: section }))
+  doc.catalog.set(name('StructTreeRoot'), root)
+  return doc.save()
+}
+
+describe('words repeated for screen readers', () => {
+  const op = (y: number, words: string) => ({
+    type: 'protect.replaceLine',
+    page: 1,
+    line: { x: 20, y, width: 100, size: 12 },
+    text: words,
+    style: { family: 'sans' as const, bold: false, italic: false }
+  })
+
+  it('go with a deleted line', async () => {
+    const first = await runEdit(await tagged(), op(300, ''))
+    let all = await contents(first.bytes)
+    for (const gone of ['FIRSTLINE', 'INLINEWORDS', 'HEXWORDS', 'TREEONE', 'SECTIONWORDS']) expect(all).not.toContain(gone)
+    for (const kept of ['KEPTWORDS', 'TREEKEPT', 'NAMEDWORDS', 'TREETWO']) expect(all).toContain(kept)
+    all = await contents((await runEdit(first.bytes, op(250, ''))).bytes)
+    for (const gone of ['SECONDLINE', 'NAMEDWORDS', 'TREETWO']) expect(all).not.toContain(gone)
+    expect(all).toContain('KEPTWORDS')
+  })
+
+  it('go with a changed line', async () => {
+    const all = await contents((await runEdit(await tagged(), op(300, 'New words'))).bytes)
+    for (const gone of ['INLINEWORDS', 'HEXWORDS', 'TREEONE', 'SECTIONWORDS']) expect(all).not.toContain(gone)
+    expect(all).toContain('TREEKEPT')
+  })
+})
