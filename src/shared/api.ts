@@ -40,9 +40,15 @@ export interface StudioApi {
   toggleFullScreen(): Promise<void>
   // Puts a PNG on the clipboard; rejects anything else.
   copyImage(png: Uint8Array): Promise<void>
-  // Prints PNG pages of these sizes through the system's print dialog. Resolves
-  // false if cancelled.
-  print(pages: Uint8Array[], sizes: Size[]): Promise<boolean>
+  // Printing goes one page at a time. Starts a job of this many pages; rejects
+  // if one is under way.
+  beginPrint(pageCount: number): Promise<string>
+  // The next page, a JPEG, with its size in points.
+  printPage(job: string, index: number, data: Uint8Array, size: Size): Promise<void>
+  // Opens the system's print dialog once every page is in. False if cancelled.
+  finishPrint(job: string): Promise<boolean>
+  // How that dialog ended: false if the user cancelled there.
+  printResult(job: string): Promise<boolean>
   // Stops a print that has not reached the system's dialog yet.
   cancelPrint(): Promise<void>
 }

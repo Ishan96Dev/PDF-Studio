@@ -4,7 +4,7 @@ import tokensCss from '../renderer/src/theme/tokens.css?raw'
 import { themeTokens } from '../shared/tokens'
 import { pdfPathsFromArgv, queueFiles } from './files'
 import { registerIpc } from './ipc'
-import { clearPrintFiles } from './print'
+import { clearPrintFiles, removePrintFilesSync } from './print'
 
 // The native caption buttons are drawn outside the page, so they cannot use CSS
 // variables. Their colours come from the same tokens file.
@@ -92,6 +92,7 @@ function start(): void {
   })
 
   app.on('window-all-closed', () => app.quit())
+  app.on('will-quit', removePrintFilesSync)
 }
 
 if (app.requestSingleInstanceLock()) start()

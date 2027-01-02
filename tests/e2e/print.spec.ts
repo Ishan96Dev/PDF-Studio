@@ -13,7 +13,7 @@ let complaints: string[]
 // Nothing here may reach a printer or a dialog that waits for a person. Every
 // window made after this has its print() swapped: the same hidden window makes a
 // PDF of what it would have sent, unless a test asks for another ending.
-type Mode = 'pdf' | 'cancel' | 'fail'
+type Mode = 'pdf' | 'cancel' | 'fail' | 'wait'
 
 test.beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'pdfstudio-print-'))
@@ -33,13 +33,15 @@ test.beforeEach(async () => {
     ;(globalThis as any).printing = state
     app.on('web-contents-created', (_event, contents) => {
       contents.print = (options, callback) => {
+        // The system dialog, still open.
+        if (state.mode === 'wait') return
         if (state.mode === 'cancel') return callback!(false, 'Print job canceled')
         if (state.mode === 'fail') return callback!(false, 'Invalid printer settings')
         void contents.printToPDF({ preferCSSPageSize: true, printBackground: true }).then((pdf) => {
           const n = state.jobs.length + 1
           fs.writeFileSync(path.join(folder, `job-${n}.pdf`), pdf)
           const source = path.dirname(new URL(contents.getURL()).pathname.slice(1))
-          fs.copyFileSync(path.join(decodeURIComponent(source), '1.png'), path.join(folder, `job-${n}.png`))
+          fs.copyFileSync(path.join(decodeURIComponent(source), '1.jpg'), path.join(folder, `job-${n}.jpg`))
           const preferences = (contents as any).getLastWebPreferences()
           state.jobs.push({ options, preferences, url: contents.getURL() })
           callback!(true, '')
@@ -105,9 +107,11 @@ test('prints the lease as 6 pages of its own size, from a locked down window tha
   expect(job.options).toMatchObject({ silent: false })
   expect(job.preferences).toMatchObject({ sandbox: true, contextIsolation: true, nodeIntegration: false })
   expect(job.url).toMatch(/^file:.*\/print\/job-[^/]+\/print\.html$/)
+  expect(job.options).toMatchObject({ pageSize: 'A4', landscape: false })
   // 200 dpi.
-  const png = readFileSync(join(dir, 'job-1.png'))
-  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1652, 2338])
+  const jpg = readFileSync(join(dir, 'job-1.jpg'))
+  const frame = jpg.indexOf(Buffer.from([0xff, 0xc0]))
+  expect([jpg.readUInt16BE(frame + 7), jpg.readUInt16BE(frame + 5)]).toEqual([1652, 2338])
   if (process.env.PRINT_SHOTS) copyFileSync(join(dir, 'job-1.pdf'), join(process.env.PRINT_SHOTS, 'lease.pdf'))
   await cleared()
   expect(complaints).toEqual([])
@@ -126,6 +130,7 @@ test('prints the pages asked for, turned as on screen, and refuses a bad range',
   await printButton().click()
   await expect(dialog()).toBeHidden({ timeout: 30_000 })
   expect(await sizes(1)).toEqual(Array(4).fill([842, 595]))
+  expect((await jobs())[0].options).toMatchObject({ pageSize: 'A4', landscape: true })
   await cleared()
   expect(complaints).toEqual([])
 })
@@ -142,7 +147,7 @@ test('night paper does not change the print, and a hidden layer stays hidden', a
   await side.getByRole('checkbox', { name: 'Draft stamp' }).click()
   await print('1')
 
-  const picture = (job: number) => readFileSync(join(dir, `job-${job}.png`))
+  const picture = (job: number) => readFileSync(join(dir, `job-${job}.jpg`))
   expect(picture(2).equals(picture(1))).toBe(true)
   expect(picture(3).equals(picture(1))).toBe(false)
   expect(picture(4).equals(picture(1))).toBe(true)
@@ -172,12 +177,11 @@ test('Cancel stops a 1,000-page print part way', async () => {
   await expect(printButton()).toBeDisabled()
   await dialog().getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog()).toBeHidden()
-  await page.waitForTimeout(1000)
-  expect(await jobs()).toHaveLength(0)
-  await cleared()
-  // Still fit to print.
+  // Free for another at once.
   await print('2')
+  expect(await jobs()).toHaveLength(1)
   expect(await sizes(1)).toHaveLength(1)
+  await cleared()
   expect(complaints).toEqual([])
 })
 
@@ -193,4 +197,22 @@ test('cancelling in the system dialog, or a failure there, leaves nothing behind
   await expect(dialog().getByRole('alert')).toHaveText("The pages couldn't be printed.", { timeout: 30_000 })
   await expect(printButton()).toBeEnabled()
   await cleared()
+})
+
+test('after hand-off it says so, refuses another job at once, and quitting leaves no files', async () => {
+  await open(await fixtures.lease(dir))
+  await setMode('wait')
+  await page.keyboard.press('Control+p')
+  await printButton().click()
+  await expect(dialog()).toContainText('Printing continues in the Windows print dialog.')
+  await expect(dialog().getByRole('button', { name: 'Cancel' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(dialog()).toBeHidden()
+  await page.keyboard.press('Control+p')
+  await printButton().click()
+  await expect(dialog().getByRole('alert')).toContainText('already being printed')
+  await expect(dialog().getByRole('progressbar')).toHaveCount(0)
+  expect(leftovers()).toHaveLength(1)
+  await app.close()
+  expect(leftovers()).toEqual([])
 })

@@ -18,7 +18,7 @@ import { MAX_SAVE_BYTES } from '../shared/limits'
 import { safeLink } from '../shared/links'
 import { openPaths, openRecent, removeRecent, safeFileName, takeQueued } from './files'
 import { pictureFrom } from './picture'
-import { cancelPrint, printPages } from './print'
+import { beginPrint, cancelPrint, finishPrint, printPage, printResult } from './print'
 import { readRecents } from './recents'
 import { isAppearance, readSettings, writeSettings } from './settings'
 
@@ -134,12 +134,17 @@ export function registerIpc(): void {
     const png = new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' })
     return clipboard.write([new ClipboardItem({ 'image/png': png })])
   })
-  // The pages are checked there; the window is the one that asked.
-  handle('print:run', (value, event) => {
+  // One page at a time; each message is checked there against the job and the
+  // window that began it.
+  const asking = (event: IpcMainInvokeEvent): BrowserWindow => {
     const window = BrowserWindow.fromWebContents(event.sender)
     if (!window) throw new Error('Untrusted sender')
-    return printPages(value, window)
-  })
+    return window
+  }
+  handle('print:begin', (value, event) => beginPrint(value, asking(event)))
+  handle('print:page', (value, event) => printPage(value, asking(event)))
+  handle('print:finish', (value, event) => finishPrint(value, asking(event)))
+  handle('print:result', (value) => printResult(value))
   handle('print:cancel', () => cancelPrint())
   // The page may not ask for full screen itself: all web permissions are denied.
   handle('window:toggleFullScreen', (_value, event) => {

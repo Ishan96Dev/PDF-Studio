@@ -1,38 +1,45 @@
 import { app, BrowserWindow } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { rmSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Size } from '../shared/api'
 import { MAX_PRINT_BYTES, MAX_PRINT_PAGE_BYTES, MAX_PRINT_PAGES } from '../shared/limits'
-import { pictureFrom } from './picture'
+import { jpegFrom } from './picture'
+import { pageFiles, printOptions } from './printLayout'
 
 // The largest page side a PDF may have, in points.
 const MAX_POINTS = 14400
 
+// What the page is told. Anything else stays in this process's log.
 const FAILED = "The pages couldn't be printed."
+const BUSY = 'A document is already being printed. Finish or cancel it in the Windows print dialog.'
+const TOO_MANY = `At most ${MAX_PRINT_PAGES.toLocaleString('en-US')} pages can be printed at once.`
+const TOO_LARGE = 'These pages are too large to print at once. Print fewer pages at a time.'
 
-type Job = { pages: Buffer[]; sizes: Size[] }
-
-const isSide = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= MAX_POINTS
-
-// What the page sent, if it is pages this app could have drawn.
-function jobFrom(value: unknown): Job | null {
-  const { pages, sizes } = (value ?? {}) as { pages?: unknown; sizes?: unknown }
-  if (!Array.isArray(pages) || !Array.isArray(sizes)) return null
-  if (!pages.length || pages.length > MAX_PRINT_PAGES || pages.length !== sizes.length) return null
-  const job: Job = { pages: [], sizes: [] }
-  let total = 0
-  for (let i = 0; i < pages.length; i++) {
-    const page = pictureFrom(pages[i], MAX_PRINT_PAGE_BYTES)
-    const { w, h } = (sizes[i] ?? {}) as { w?: unknown; h?: unknown }
-    if (!page || !isSide(w) || !isSide(h)) return null
-    total += page.byteLength
-    if (total > MAX_PRINT_BYTES) return null
-    job.pages.push(page)
-    job.sizes.push({ w, h })
-  }
-  return job
+// The one job at a time. Its pages are on disk, not held here.
+type Job = {
+  id: string
+  count: number
+  sizes: Size[]
+  bytes: number
+  parent: BrowserWindow
+  stop: AbortController
+  stopped: Promise<false>
+  folder: Promise<string>
+  // Settles when every page taken so far is written.
+  writing: Promise<unknown>
+  finishing: boolean
+  // The system dialog is up: its own Cancel is now the way out.
+  handedOff: boolean
+  window?: BrowserWindow
+  release(): void
+  gone?: Promise<void>
 }
+
+let current: Job | null = null
+// How the last job handed to the system ended.
+let last: { id: string; outcome: Promise<boolean> } | null = null
 
 // Where the pictures wait to be printed: in the profile, not the shared temp
 // folder, and swept at start in case an earlier run ended in the middle.
@@ -41,40 +48,111 @@ const printFolder = (): string => join(app.getPath('userData'), 'print')
 export const clearPrintFiles = (): Promise<void> =>
   rm(printFolder(), { recursive: true, force: true, maxRetries: 3 }).catch(console.error)
 
-// Only numbers and names made here go into these; nothing from a document.
-function pageFiles(sizes: Size[]): { html: string; css: string } {
-  const classes = new Map<string, string>()
-  const rules: string[] = []
-  const body = sizes.map(({ w, h }, i) => {
-    const key = `${w.toFixed(2)}pt ${h.toFixed(2)}pt`
-    let name = classes.get(key)
-    if (!name) {
-      name = `s${classes.size}`
-      classes.set(key, name)
-      // A hair short of the paper, or rounding spills onto a blank page.
-      const height = Math.max(0.5, h - 0.5).toFixed(2)
-      rules.push(`@page ${name} { size: ${key}; margin: 0 }`)
-      rules.push(`.${name} { page: ${name}; width: ${w.toFixed(2)}pt; height: ${height}pt }`)
-    }
-    return `<div class="${name}"><img src="${i + 1}.png" alt=""></div>`
-  })
-  const css = [
-    'html, body { margin: 0; padding: 0 }',
-    'div { overflow: hidden; break-after: page }',
-    'div:last-child { break-after: auto }',
-    'img { display: block; width: 100%; height: 100% }',
-    ...rules
-  ].join('\n')
-  const policy = "default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
-  const html = [
-    '<!doctype html>',
-    '<meta charset="utf-8">',
-    `<meta http-equiv="Content-Security-Policy" content="${policy}">`,
-    '<title>PDF Studio</title>',
-    '<link rel="stylesheet" href="print.css">',
-    ...body
-  ].join('\n')
-  return { html, css }
+// At quit there is no time left to wait for anything.
+export function removePrintFilesSync(): void {
+  try {
+    rmSync(printFolder(), { recursive: true, force: true, maxRetries: 3 })
+  } catch (error) {
+    // The next start sweeps it.
+    console.error(error)
+  }
+}
+
+// Frees the place for another job at once; the window and files follow.
+function discard(job: Job): Promise<void> {
+  if (current === job) current = null
+  job.gone ??= (async () => {
+    job.release()
+    if (job.window && !job.window.isDestroyed()) job.window.destroy()
+    // Nothing may still be writing when the folder is removed.
+    await job.writing.catch(() => {})
+    const folder = await job.folder.catch(() => null)
+    if (folder) await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch(console.error)
+  })()
+  return job.gone
+}
+
+const abort = (job: Job): Promise<void> => {
+  job.stop.abort()
+  return discard(job)
+}
+
+export function cancelPrint(): Promise<void> {
+  return current && !current.handedOff ? abort(current) : Promise.resolve()
+}
+
+export async function beginPrint(count: unknown, parent: BrowserWindow): Promise<string> {
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) throw new Error(FAILED)
+  if (count > MAX_PRINT_PAGES) throw new Error(TOO_MANY)
+  if (current) throw new Error(BUSY)
+  const stop = new AbortController()
+  const folder = mkdir(printFolder(), { recursive: true }).then(() => mkdtemp(join(printFolder(), 'job-')))
+  // Seen again where it is used.
+  folder.catch(() => {})
+  const job: Job = {
+    id: randomUUID(),
+    count,
+    sizes: [],
+    bytes: 0,
+    parent,
+    stop,
+    stopped: new Promise((resolve) => stop.signal.addEventListener('abort', () => resolve(false))),
+    folder,
+    writing: Promise.resolve(),
+    finishing: false,
+    handedOff: false,
+    release: () => {}
+  }
+  current = job
+  // The app window closing ends the job: the hidden one must not keep the app
+  // alive. A page that reloads or crashes cannot finish what it began.
+  const end = (): void => void abort(job)
+  const endUnlessHandedOff = (): void => void (job.handedOff || abort(job))
+  parent.once('closed', end)
+  parent.webContents.once('did-navigate', endUnlessHandedOff)
+  parent.webContents.once('render-process-gone', endUnlessHandedOff)
+  job.release = () => {
+    parent.off('closed', end)
+    // The window may be gone already, and its contents with it.
+    parent.webContents?.off('did-navigate', endUnlessHandedOff)
+    parent.webContents?.off('render-process-gone', endUnlessHandedOff)
+  }
+  return job.id
+}
+
+// The job this message is about, if it is the one under way and still filling.
+function filling(id: unknown, parent: BrowserWindow): Job {
+  if (!current || current.id !== id || current.parent !== parent || current.finishing) throw new Error(FAILED)
+  return current
+}
+
+const isSide = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= MAX_POINTS
+
+// One page, in order, written as it arrives. A bad one ends the job.
+export async function printPage(value: unknown, parent: BrowserWindow): Promise<void> {
+  const { job: id, index, data, size } = (value ?? {}) as Record<string, unknown>
+  const job = filling(id, parent)
+  const refuse = async (message: string): Promise<never> => {
+    await abort(job)
+    throw new Error(message)
+  }
+  if (index !== job.sizes.length || index >= job.count) return refuse(FAILED)
+  if (data instanceof Uint8Array && data.byteLength > MAX_PRINT_PAGE_BYTES) return refuse(TOO_LARGE)
+  const picture = jpegFrom(data, MAX_PRINT_PAGE_BYTES)
+  const { w, h } = (size ?? {}) as { w?: unknown; h?: unknown }
+  if (!picture || !isSide(w) || !isSide(h)) return refuse(FAILED)
+  job.bytes += picture.byteLength
+  if (job.bytes > MAX_PRINT_BYTES) return refuse(TOO_LARGE)
+  const number = job.sizes.push({ w, h })
+  const written = job.writing.then(async () => writeFile(join(await job.folder, `${number}.jpg`), picture))
+  job.writing = written
+  try {
+    await written
+  } catch (error) {
+    console.error(error)
+    return refuse(FAILED)
+  }
 }
 
 function hiddenWindow(parent: BrowserWindow): BrowserWindow {
@@ -96,72 +174,51 @@ function hiddenWindow(parent: BrowserWindow): BrowserWindow {
 }
 
 // Opens the system's print dialog. False if the user cancels there.
-const systemPrint = (window: BrowserWindow): Promise<boolean> =>
+const systemPrint = (window: BrowserWindow, first: Size): Promise<boolean> =>
   new Promise((resolve, reject) => {
-    window.webContents.print(
-      { silent: false, printBackground: true, margins: { marginType: 'none' } },
-      (success, reason) => {
-        if (success) resolve(true)
-        else if (/cancel/i.test(reason)) resolve(false)
-        else reject(new Error(reason))
-      }
-    )
+    window.webContents.print(printOptions(first), (success, reason) => {
+      if (success) resolve(true)
+      else if (/cancel/i.test(reason)) resolve(false)
+      else reject(new Error(reason))
+    })
   })
 
-// The one job at a time. Once the system dialog is up, its own Cancel is the way
-// out: the window behind it must stay.
-let current: { stop: AbortController; handedOff: boolean } | null = null
-
-export function cancelPrint(): void {
-  if (current && !current.handedOff) current.stop.abort()
-}
-
-// Resolves false if cancelled. The window and the files are gone by then,
-// however it ends.
-export async function printPages(value: unknown, parent: BrowserWindow): Promise<boolean> {
-  const job = jobFrom(value)
-  if (!job) throw new Error('Invalid print job')
-  if (current) throw new Error('A document is already being printed.')
-  const mine = { stop: new AbortController(), handedOff: false }
-  current = mine
-  const { signal } = mine.stop
-  // Closing the app window ends the job too; the hidden one must not keep the app alive.
-  const closed = (): void => mine.stop.abort()
-  parent.once('closed', closed)
-  const stopped = new Promise<boolean>((resolve) => signal.addEventListener('abort', () => resolve(false)))
-  let folder: string | undefined
-  let window: BrowserWindow | undefined
-
-  const run = async (): Promise<boolean> => {
-    await mkdir(printFolder(), { recursive: true })
-    folder = await mkdtemp(join(printFolder(), 'job-'))
-    for (let i = 0; i < job.pages.length; i++) {
-      if (signal.aborted) return false
-      await writeFile(join(folder, `${i + 1}.png`), job.pages[i])
-    }
+// Resolves true once the system dialog has the job, false if cancelled before.
+export async function finishPrint(id: unknown, parent: BrowserWindow): Promise<boolean> {
+  const job = filling(id, parent)
+  if (job.sizes.length !== job.count) throw new Error(FAILED)
+  job.finishing = true
+  const { signal } = job.stop
+  try {
+    await job.writing
+    const folder = await job.folder
     const { html, css } = pageFiles(job.sizes)
     await writeFile(join(folder, 'print.css'), css)
     await writeFile(join(folder, 'print.html'), html)
     if (signal.aborted) return false
-    window = hiddenWindow(parent)
-    await Promise.race([window.loadFile(join(folder, 'print.html')), stopped])
+    job.window = hiddenWindow(parent)
+    await Promise.race([job.window.loadFile(join(folder, 'print.html')), job.stopped])
     if (signal.aborted) return false
-    mine.handedOff = true
-    return Promise.race([systemPrint(window), stopped])
-  }
-
-  // Kept so that nothing is still writing when the folder is removed.
-  const running = run()
-  try {
-    return await running
+    job.handedOff = true
+    const outcome = Promise.race([systemPrint(job.window, job.sizes[0]), job.stopped])
+      .catch((error) => {
+        console.error(error)
+        throw new Error(FAILED)
+      })
+      .finally(() => discard(job))
+    outcome.catch(() => {})
+    last = { id: job.id, outcome }
+    return true
   } catch (error) {
+    await discard(job)
     if (signal.aborted) return false
     console.error(error)
     throw new Error(FAILED)
-  } finally {
-    parent.off('closed', closed)
-    if (window && !window.isDestroyed()) window.destroy()
-    if (folder) await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch(console.error)
-    current = null
   }
+}
+
+// How the system dialog ended. The window and the files are gone by then.
+export async function printResult(id: unknown): Promise<boolean> {
+  if (!last || last.id !== id) throw new Error(FAILED)
+  return last.outcome
 }

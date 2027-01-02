@@ -1,9 +1,16 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cancelPrint, clearPrintFiles, printPages } from '../../src/main/print'
-import { MAX_PRINT_PAGE_BYTES, MAX_PRINT_PAGES } from '../../src/shared/limits'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  beginPrint,
+  cancelPrint,
+  clearPrintFiles,
+  finishPrint,
+  printPage,
+  printResult,
+  removePrintFilesSync
+} from '../../src/main/print'
 
 const state = vi.hoisted(() => ({
   userData: '',
@@ -11,6 +18,14 @@ const state = vi.hoisted(() => ({
   // What the window does when asked to load and to print.
   load: async (_file: string): Promise<void> => {},
   print: (_callback: (ok: boolean, reason: string) => void): void => {}
+}))
+
+// Small limits, so that the test does not write gigabytes to reach them.
+vi.mock('../../src/shared/limits', async (original) => ({
+  ...(await original<typeof import('../../src/shared/limits')>()),
+  MAX_PRINT_PAGES: 5,
+  MAX_PRINT_PAGE_BYTES: 1000,
+  MAX_PRINT_BYTES: 2500
 }))
 
 vi.mock('electron', () => ({
@@ -35,10 +50,7 @@ vi.mock('electron', () => ({
     }
     async loadFile(file: string) {
       this.file = file
-      for (const name of readdirSync(dirname(file))) {
-        if (!name.endsWith('.png')) this.seen[name] = readFileSync(join(dirname(file), name), 'utf8')
-        else this.seen[name] = String(readFileSync(join(dirname(file), name)).length)
-      }
+      for (const name of readdirSync(dirname(file))) this.seen[name] = String(readFileSync(join(dirname(file), name), 'utf8'))
       await state.load(file)
     }
     isDestroyed = () => this.destroyed
@@ -50,69 +62,137 @@ const root = mkdtempSync(join(tmpdir(), 'pdfstudio-print-unit-'))
 state.userData = root
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-function png(width = 10, height = 10, length = 40): Uint8Array {
+// The start of a baseline JPEG, which is all that is read of it.
+function jpeg(width = 10, height = 10, length = 40, frame = 0xc0): Uint8Array {
   const bytes = Buffer.alloc(length)
-  bytes.write('\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR', 'latin1')
-  bytes.writeUInt32BE(width, 16)
-  bytes.writeUInt32BE(height, 20)
+  bytes.set([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, frame, 0, 11, 8])
+  bytes.writeUInt16BE(height, 13)
+  bytes.writeUInt16BE(width, 15)
   return new Uint8Array(bytes)
 }
 
 const A4 = { w: 595, h: 842 }
-const job = (count = 2) => ({
-  pages: Array.from({ length: count }, () => png()),
-  sizes: Array.from({ length: count }, () => A4)
-})
+const FAILED = "The pages couldn't be printed."
 
 const parent = () => {
-  const closed = new Set<() => void>()
-  return {
-    once: (_name: string, listener: () => void) => void closed.add(listener),
-    off: (_name: string, listener: () => void) => void closed.delete(listener),
-    close: () => closed.forEach((listener) => listener())
-  }
+  const listeners = new Map<string, () => void>()
+  const on = (name: string, listener: () => void) => void listeners.set(name, listener)
+  const off = (name: string) => void listeners.delete(name)
+  return { once: on, off, webContents: { once: on, off }, emit: (name: string) => listeners.get(name)?.() }
 }
-const run = (value: unknown, from = parent()) => printPages(value, from as never)
+let app = parent()
+
+const begin = (count: unknown, from = app) => beginPrint(count, from as never)
+const page = (job: string, index: number, data: unknown = jpeg(), size: unknown = A4, from = app) =>
+  printPage({ job, index, data, size }, from as never)
+const finish = (job: unknown, from = app) => finishPrint(job, from as never)
+async function filled(count = 2): Promise<string> {
+  const job = await begin(count)
+  for (let i = 0; i < count; i++) await page(job, i)
+  return job
+}
 const leftovers = () => (existsSync(join(root, 'print')) ? readdirSync(join(root, 'print')) : [])
+const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {})
 
 describe('print', () => {
   beforeEach(() => {
+    app = parent()
     state.windows.length = 0
     state.load = async () => {}
     state.print = (callback) => callback(true, '')
   })
+  afterEach(async () => {
+    app.emit('closed')
+    await cancelPrint()
+    await vi.waitFor(() => expect(leftovers()).toEqual([]))
+    vi.restoreAllMocks()
+  })
+
+  it.each([0, -1, 1.5, '2', null, undefined, NaN])('refuses to start a job of %j pages', async (count) => {
+    await expect(begin(count)).rejects.toThrow(FAILED)
+    expect(leftovers()).toEqual([])
+  })
+
+  it('says how many pages are too many, before any is sent', async () => {
+    await expect(begin(6)).rejects.toThrow('At most 5 pages')
+    // Nothing is held by a refused job.
+    await begin(1)
+  })
+
+  it('writes each page to disk as it arrives', async () => {
+    const job = await begin(2)
+    await page(job, 0)
+    const [folder] = leftovers()
+    expect(readdirSync(join(root, 'print', folder))).toEqual(['1.jpg'])
+    await page(job, 1)
+    expect(readdirSync(join(root, 'print', folder))).toEqual(['1.jpg', '2.jpg'])
+  })
 
   it.each([
-    ['nothing', undefined],
-    ['no pages', { pages: [], sizes: [] }],
-    ['pages that are not a list', { pages: png(), sizes: [A4] }],
-    ['a size missing', { pages: [png(), png()], sizes: [A4] }],
-    ['a page that is not bytes', { pages: ['x'], sizes: [A4] }],
-    ['a page that is not a PNG', { pages: [new Uint8Array(40)], sizes: [A4] }],
-    ['a short page', { pages: [png().slice(0, 12)], sizes: [A4] }],
-    ['a picture too large to decode', { pages: [png(20_000, 20_000)], sizes: [A4] }],
-    ['a page over the byte limit', { pages: [png(10, 10, MAX_PRINT_PAGE_BYTES + 1)], sizes: [A4] }],
-    ['too many pages', job(MAX_PRINT_PAGES + 1)],
-    ['a zero size', { pages: [png()], sizes: [{ w: 0, h: 842 }] }],
-    ['a negative size', { pages: [png()], sizes: [{ w: 595, h: -1 }] }],
-    ['an endless size', { pages: [png()], sizes: [{ w: Infinity, h: 842 }] }],
-    ['a size that is not a number', { pages: [png()], sizes: [{ w: '595pt', h: 842 }] }],
-    ['a size that is nothing', { pages: [png()], sizes: [null] }],
-    ['a size past what a PDF allows', { pages: [png()], sizes: [{ w: 1e9, h: 842 }] }]
-  ])('refuses %s and opens no window', async (_name, value) => {
-    await expect(run(value)).rejects.toThrow('Invalid print job')
+    ['a page that is not bytes', 'x', A4],
+    ['a page that is not a JPEG', new Uint8Array(40), A4],
+    ['a PNG', new Uint8Array(Buffer.from('\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x0a\0\0\0\x0a', 'latin1')), A4],
+    ['a JPEG with no frame header', jpeg().slice(0, 8), A4],
+    ['a picture too large to decode', jpeg(20_000, 20_000), A4],
+    ['a picture with no size', jpeg(0, 10), A4],
+    ['a zero size', jpeg(), { w: 0, h: 842 }],
+    ['an endless size', jpeg(), { w: Infinity, h: 842 }],
+    ['a size that is not a number', jpeg(), { w: '595pt', h: 842 }],
+    ['a size that is nothing', jpeg(), null],
+    ['a size past what a PDF allows', jpeg(), { w: 1e9, h: 842 }]
+  ])('refuses %s and drops the job', async (_name, data, size) => {
+    const job = await begin(2)
+    await expect(page(job, 0, data, size)).rejects.toThrow(FAILED)
+    await expect(page(job, 0)).rejects.toThrow(FAILED)
+    await begin(1)
+  })
+
+  it('reads the size of a progressive JPEG too', async () => {
+    const job = await begin(1)
+    await page(job, 0, jpeg(10, 10, 40, 0xc2))
+  })
+
+  it.each([
+    ['a page over the byte limit', [1001]],
+    ['more in all than the total limit', [900, 900, 900]]
+  ])('says %s is too large', async (_name, lengths) => {
+    const job = await begin(lengths.length)
+    const sent = (async () => {
+      for (const [i, length] of lengths.entries()) await page(job, i, jpeg(10, 10, length))
+    })()
+    await expect(sent).rejects.toThrow('fewer pages')
+    await vi.waitFor(() => expect(leftovers()).toEqual([]))
+  })
+
+  it('takes pages only in order, and only as many as were announced', async () => {
+    const job = await begin(2)
+    await expect(page(job, 1)).rejects.toThrow(FAILED)
+    const next = await begin(1)
+    await page(next, 0)
+    await expect(page(next, 1)).rejects.toThrow(FAILED)
+  })
+
+  it('ignores a page for another job, or from another window, without harm to this one', async () => {
+    const job = await begin(1)
+    await expect(page('nope', 0)).rejects.toThrow(FAILED)
+    await expect(page(job, 0, jpeg(), A4, parent())).rejects.toThrow(FAILED)
+    await expect(finish(job, parent())).rejects.toThrow(FAILED)
+    await page(job, 0)
+    expect(await finish(job)).toBe(true)
+    expect(await printResult(job)).toBe(true)
+  })
+
+  it('will not finish a job with pages missing', async () => {
+    const job = await begin(2)
+    await page(job, 0)
+    await expect(finish(job)).rejects.toThrow(FAILED)
     expect(state.windows).toHaveLength(0)
   })
 
-  it('refuses more bytes in all than the total limit', async () => {
-    // The same page many times over, so the test itself stays small.
-    const page = png(10, 10, MAX_PRINT_PAGE_BYTES)
-    await expect(run({ pages: Array(9).fill(page), sizes: Array(9).fill(A4) })).rejects.toThrow('Invalid print job')
-    expect(state.windows).toHaveLength(0)
-  })
-
-  it('prints from a locked down hidden window and clears up', async () => {
-    expect(await run({ pages: [png(), png()], sizes: [A4, { w: 842, h: 595 }] })).toBe(true)
+  it('prints from a locked down hidden window on chosen paper and clears up', async () => {
+    const job = await filled()
+    expect(await finish(job)).toBe(true)
+    expect(await printResult(job)).toBe(true)
     const [window] = state.windows
     expect(window.options).toMatchObject({
       show: false,
@@ -124,42 +204,64 @@ describe('print', () => {
     window.events.get('will-redirect')!({ preventDefault: blocked })
     expect(blocked).toHaveBeenCalledTimes(2)
     expect(window.openHandler()).toEqual({ action: 'deny' })
-    // A system dialog, never a silent job.
-    expect(window.printOptions).toMatchObject({ silent: false })
-
-    const html = window.seen['print.html']
-    expect(html).toContain("default-src 'none'; img-src 'self'; style-src 'self'")
-    expect(html).not.toContain('<script')
-    expect(html.match(/<img /g)).toHaveLength(2)
-    const css = window.seen['print.css']
-    expect(css).toContain('size: 595.00pt 842.00pt')
-    expect(css).toContain('size: 842.00pt 595.00pt')
-
+    expect(window.printOptions).toMatchObject({ silent: false, pageSize: 'A4', landscape: false })
+    expect(Object.keys(window.seen).sort()).toEqual(['1.jpg', '2.jpg', 'print.css', 'print.html'])
     expect(window.destroyed).toBe(true)
     expect(leftovers()).toEqual([])
   })
 
+  it('refuses a second job while one is under way, saying why', async () => {
+    await begin(1)
+    await expect(begin(1)).rejects.toThrow('already being printed')
+  })
+
+  it('is free for a new job the moment one is cancelled', async () => {
+    const job = await filled()
+    const cancelled = cancelPrint()
+    const next = begin(1)
+    await expect(next).resolves.toBeTruthy()
+    await cancelled
+    await expect(page(job, 0)).rejects.toThrow(FAILED)
+    await page(await next, 0)
+    expect(leftovers()).toHaveLength(1)
+  })
+
   it('answers no when the system dialog is cancelled', async () => {
     state.print = (callback) => callback(false, 'Print job canceled')
-    expect(await run(job())).toBe(false)
+    const job = await filled()
+    await finish(job)
+    expect(await printResult(job)).toBe(false)
+    expect(leftovers()).toEqual([])
+  })
+
+  it('clears up when printing fails, without passing the reason on', async () => {
+    quiet()
+    state.print = (callback) => callback(false, 'Invalid printer settings')
+    const job = await filled()
+    await finish(job)
+    await expect(printResult(job)).rejects.toThrow(FAILED)
     expect(state.windows[0].destroyed).toBe(true)
     expect(leftovers()).toEqual([])
   })
 
-  it('clears up when printing fails', async () => {
-    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
-    state.print = (callback) => callback(false, 'Invalid printer settings')
-    await expect(run(job())).rejects.toThrow("couldn't be printed")
-    expect(state.windows[0].destroyed).toBe(true)
+  it('clears up when print() itself throws', async () => {
+    quiet()
+    state.print = () => {
+      throw new RangeError('height and width properties must be minimum 352 microns.')
+    }
+    const job = await filled()
+    await finish(job)
+    await expect(printResult(job)).rejects.toThrow(FAILED)
     expect(leftovers()).toEqual([])
   })
 
   it('clears up when the page does not load', async () => {
-    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    quiet()
     state.load = async () => {
-      throw new Error('ERR_FAILED')
+      throw new Error('ERR_FAILED (-2) loading file:///C:/Users/someone/print.html')
     }
-    await expect(run(job())).rejects.toThrow("couldn't be printed")
+    const job = await filled()
+    await expect(finish(job)).rejects.toThrow(new Error(FAILED))
     expect(state.windows[0].destroyed).toBe(true)
     expect(leftovers()).toEqual([])
   })
@@ -168,40 +270,44 @@ describe('print', () => {
     state.load = () => new Promise(() => {})
     const printed = vi.fn()
     state.print = printed
-    const result = run(job())
+    const result = finish(await filled())
     await vi.waitFor(() => expect(state.windows[0]?.file).toBeTruthy())
-    cancelPrint()
+    await cancelPrint()
     expect(await result).toBe(false)
     expect(printed).not.toHaveBeenCalled()
     expect(state.windows[0].destroyed).toBe(true)
     expect(leftovers()).toEqual([])
   })
 
-  it('stops on a Cancel that arrives while the files are written', async () => {
-    const result = run(job(20))
-    cancelPrint()
-    expect(await result).toBe(false)
-    expect(state.windows.every((w) => w.destroyed)).toBe(true)
-    expect(leftovers()).toEqual([])
-  })
-
   it('leaves the window alone once the system dialog is up, until the app window closes', async () => {
     state.print = () => {}
-    const from = parent()
-    const result = run(job(), from)
-    await vi.waitFor(() => expect(state.windows[0]?.printOptions).toBeTruthy())
-    cancelPrint()
+    const job = await filled()
+    expect(await finish(job)).toBe(true)
+    const result = printResult(job)
+    await cancelPrint()
     expect(state.windows[0].destroyed).toBe(false)
-    await expect(run(job())).rejects.toThrow('already')
-    from.close()
+    await expect(begin(1)).rejects.toThrow('already being printed')
+    app.emit('closed')
     expect(await result).toBe(false)
     expect(state.windows[0].destroyed).toBe(true)
     expect(leftovers()).toEqual([])
   })
 
+  it.each(['did-navigate', 'render-process-gone'])('drops a half sent job when the page goes (%s)', async (event) => {
+    await begin(2)
+    app.emit(event)
+    await begin(1)
+  })
+
+  it('removes what is there at once when the app quits', () => {
+    mkdirSync(join(root, 'print', 'job-old'), { recursive: true })
+    writeFileSync(join(root, 'print', 'job-old', '1.jpg'), 'x')
+    removePrintFilesSync()
+    expect(existsSync(join(root, 'print'))).toBe(false)
+  })
+
   it('removes what an earlier run left behind', async () => {
     mkdirSync(join(root, 'print', 'job-old'), { recursive: true })
-    writeFileSync(join(root, 'print', 'job-old', '1.png'), 'x')
     await clearPrintFiles()
     expect(existsSync(join(root, 'print'))).toBe(false)
   })

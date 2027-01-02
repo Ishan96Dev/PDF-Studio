@@ -69,7 +69,10 @@ const studio: StudioApi = {
   openLink: (url) => invoke('links:open', url),
   toggleFullScreen: () => invoke('window:toggleFullScreen'),
   copyImage: (png) => invoke('clipboard:writeImage', png),
-  print: (pages, sizes) => invoke('print:run', { pages, sizes }),
+  beginPrint: (pageCount) => invoke('print:begin', pageCount),
+  printPage: (job, index, data, size) => invoke('print:page', { job, index, data, size }),
+  finishPrint: (job) => invoke('print:finish', job),
+  printResult: (job) => invoke('print:result', job),
   cancelPrint: () => invoke('print:cancel')
 }
 

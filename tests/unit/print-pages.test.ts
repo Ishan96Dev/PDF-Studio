@@ -1,17 +1,19 @@
 // @vitest-environment jsdom
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { rasterize } from '../../src/renderer/src/read/print'
+import { PrintError, rasterize } from '../../src/renderer/src/read/print'
 import { layerConfig } from '../../src/renderer/src/view/layers'
 import { MAX_PIXELS } from '../../src/shared/images'
 
 // jsdom cannot encode a canvas; the picture's size is what is checked here.
 const canvases: HTMLCanvasElement[] = []
 const drawn: [number, number][] = []
+const asked: unknown[] = []
 beforeAll(() => {
-  HTMLCanvasElement.prototype.toBlob = function (done) {
+  HTMLCanvasElement.prototype.toBlob = function (done, type, quality) {
     canvases.push(this)
     drawn.push([this.width, this.height])
+    asked.push([type, quality])
     done({ arrayBuffer: async () => new ArrayBuffer(8), size: 8 } as Blob)
   }
 })
@@ -44,30 +46,58 @@ function fake({ width = 595, height = 842, rotate = 0, layers = {} as Record<str
   return { doc: doc as unknown as PDFDocumentProxy, page, print, raw: doc }
 }
 
-const go = (doc: PDFDocumentProxy, pages: number[], rotation = 0, signal = new AbortController().signal) =>
-  rasterize(doc, pages, rotation, signal, () => {})
+type Sent = { data: Uint8Array; size: { w: number; h: number }; index: number }
+
+async function go(
+  doc: PDFDocumentProxy,
+  pages: number[],
+  rotation = 0,
+  signal = new AbortController().signal,
+  after: () => void = () => {}
+) {
+  const sent: Sent[] = []
+  const all = await rasterize(doc, pages, rotation, signal, async (data, size, index) => {
+    sent.push({ data, size, index })
+    after()
+  })
+  return { all, sent }
+}
 
 describe('rasterize', () => {
-  it('draws the chosen pages at 200 dpi for print, freeing each', async () => {
+  it('draws the chosen pages at 200 dpi for print, handing over and freeing each', async () => {
     const { doc, page, raw } = fake()
-    const done: number[] = []
-    const result = await rasterize(doc, [2, 3], 0, new AbortController().signal, (n) => done.push(n))
+    const { all, sent } = await go(doc, [2, 3])
+    expect(all).toBe(true)
     expect(raw.getPage.mock.calls).toEqual([[2], [3]])
-    expect(result!.sizes).toEqual([{ w: 595, h: 842 }, { w: 595, h: 842 }])
-    expect(result!.pages).toHaveLength(2)
+    expect(sent.map((p) => [p.index, p.size])).toEqual([
+      [0, { w: 595, h: 842 }],
+      [1, { w: 595, h: 842 }]
+    ])
     expect(drawn.at(-1)).toEqual([Math.floor((595 * 200) / 72), Math.floor((842 * 200) / 72)])
+    expect(asked.at(-1)).toEqual(['image/jpeg', 0.92])
     expect(page.render.mock.calls[0][0]).toMatchObject({ intent: 'print' })
     expect(page.cleanup).toHaveBeenCalledTimes(2)
     expect(canvases.every((canvas) => canvas.width === 0)).toBe(true)
-    expect(done).toEqual([1, 2])
+  })
+
+  it('draws the next page only once the last has been taken', async () => {
+    const { doc, raw } = fake()
+    let take!: () => void
+    const result = rasterize(doc, [1, 2], 0, new AbortController().signal, () => new Promise<void>((r) => (take = r)))
+    await vi.waitFor(() => expect(take).toBeTruthy())
+    await new Promise((r) => setTimeout(r, 10))
+    expect(raw.getPage).toHaveBeenCalledTimes(1)
+    const first = take
+    first()
+    await vi.waitFor(() => expect(take).not.toBe(first))
+    take()
+    expect(await result).toBe(true)
   })
 
   it("turns the page as the user did, on top of the file's own turn", async () => {
     const { doc, page } = fake({ rotate: 90 })
-    const upright = await go(doc, [1], 0)
-    expect(upright!.sizes).toEqual([{ w: 842, h: 595 }])
-    const turned = await go(doc, [1], 90)
-    expect(turned!.sizes).toEqual([{ w: 595, h: 842 }])
+    expect((await go(doc, [1], 0)).sent[0].size).toEqual({ w: 842, h: 595 })
+    expect((await go(doc, [1], 90)).sent[0].size).toEqual({ w: 595, h: 842 })
     expect(page.render.mock.calls[1][0].viewport.rotation).toBe(180)
   })
 
@@ -77,6 +107,23 @@ describe('rasterize', () => {
     const [w, h] = drawn.at(-1)!
     expect(w * h).toBeLessThanOrEqual(MAX_PIXELS)
     expect(w).toBeGreaterThan(3000)
+  })
+
+  it('does not pass on what went wrong inside, only that it did', async () => {
+    const { doc, page } = fake()
+    page.render.mockImplementationOnce(() => ({
+      promise: Promise.reject(new Error('Transferring ArrayBuffer failed in worker')),
+      cancel: vi.fn()
+    }))
+    await expect(go(doc, [1])).rejects.toThrow(new PrintError("The pages couldn't be printed."))
+  })
+
+  it('passes on what the taker of the pages says', async () => {
+    const { doc } = fake()
+    const result = rasterize(doc, [1], 0, new AbortController().signal, async () => {
+      throw new Error('These pages are too large to print at once.')
+    })
+    await expect(result).rejects.toThrow('too large')
   })
 
   it('keeps hidden the layers the user hid', async () => {
@@ -100,8 +147,7 @@ describe('rasterize', () => {
   it('stops when cancelled', async () => {
     const { doc, raw } = fake()
     const stop = new AbortController()
-    const result = await rasterize(doc, [1, 2, 3], 0, stop.signal, () => stop.abort())
-    expect(result).toBeNull()
+    expect((await go(doc, [1, 2, 3], 0, stop.signal, () => stop.abort())).all).toBe(false)
     expect(raw.getPage).toHaveBeenCalledTimes(1)
   })
 
@@ -114,25 +160,7 @@ describe('rasterize', () => {
     const result = go(doc, [1], 0, stop.signal)
     await vi.waitFor(() => expect(page.render).toHaveBeenCalled())
     stop.abort()
-    expect(await result).toBeNull()
+    expect((await result).all).toBe(false)
     expect(cancel).toHaveBeenCalled()
-  })
-
-  it('refuses more pages than can be printed at once', async () => {
-    const { doc, raw } = fake()
-    await expect(go(doc, Array.from({ length: 1001 }, (_, i) => i + 1))).rejects.toThrow('1,000 pages')
-    expect(raw.getPage).not.toHaveBeenCalled()
-  })
-
-  it('stops as soon as the pictures are too large together', async () => {
-    const { doc, raw } = fake()
-    const encode = HTMLCanvasElement.prototype.toBlob
-    HTMLCanvasElement.prototype.toBlob = (done) => done({ size: 60 * 1024 * 1024, arrayBuffer: async () => new ArrayBuffer(8) } as Blob)
-    try {
-      await expect(go(doc, Array(20).fill(1))).rejects.toThrow('fewer pages')
-      expect(raw.getPage.mock.calls.length).toBeLessThan(20)
-    } finally {
-      HTMLCanvasElement.prototype.toBlob = encode
-    }
   })
 })
