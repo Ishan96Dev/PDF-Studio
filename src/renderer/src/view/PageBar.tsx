@@ -6,6 +6,7 @@ import field from '../ui/Field.module.css'
 import { useDraft } from '../ui/useDraft'
 import styles from './PageBar.module.css'
 import { scrollToPage, stepPage, stepZoom, useView } from './state'
+import { ZOOM_STOPS } from './zoom'
 
 const PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2, 4]
 
@@ -33,7 +34,8 @@ function PageBox({ session }: { session: Session }) {
 export function PageBar({ session, start, end }: { session: Session; start: ReactNode; end: ReactNode }) {
   const { id, page, doc, reader } = session
   const update = useSessions((s) => s.update)
-  const percent = Math.round((useView((s) => s.zoom[id]) ?? 1) * 100)
+  const zoom = useView((s) => s.zoom[id]) ?? 1
+  const percent = Math.round(zoom * 100)
   const fit = (zoom: 'fit-width' | 'fit-page') => update(id, { zoom })
   const first = session.layout === 'two' && !reader ? page - ((page - 1) % 2) : page
   const last = session.layout === 'two' && !reader ? first + 1 : page
@@ -61,14 +63,19 @@ export function PageBar({ session, start, end }: { session: Session; start: Reac
           <IconButton label="Next page" icon={<ChevronRight />} disabled={last >= doc.numPages} onClick={() => stepPage(id, 1)} />
         </div>
         <div className={styles.group}>
-          <IconButton label="Zoom out" icon={<Minus />} onClick={() => stepZoom(id, -1)} />
+          <IconButton label="Zoom out" icon={<Minus />} disabled={zoom <= ZOOM_STOPS[0]} onClick={() => stepZoom(id, -1)} />
           <DropdownMenu
             trigger={
               <Button label={`${percent}%`} variant="ghost" aria-label={`Zoom level ${percent}%`} className={styles.zoom} />
             }
             items={zooms}
           />
-          <IconButton label="Zoom in" icon={<Plus />} onClick={() => stepZoom(id, 1)} />
+          <IconButton
+            label="Zoom in"
+            icon={<Plus />}
+            disabled={zoom >= ZOOM_STOPS[ZOOM_STOPS.length - 1]}
+            onClick={() => stepZoom(id, 1)}
+          />
           <IconButton
             className={styles.fit}
             label="Fit width"

@@ -35,6 +35,9 @@ export function stepPage(sessionId: string, direction: 1 | -1): void {
 }
 
 export function stepZoom(sessionId: string, direction: 1 | -1): void {
-  const zoom = nextZoom(useView.getState().zoom[sessionId] ?? 1, direction)
+  // A chosen zoom is read from the session; only a fit has to be looked up, and
+  // that lags a change by a moment.
+  const chosen = find(sessionId)?.zoom
+  const zoom = nextZoom(typeof chosen === 'number' ? chosen : (useView.getState().zoom[sessionId] ?? 1), direction)
   useSessions.getState().update(sessionId, { zoom })
 }

@@ -210,3 +210,64 @@ test('reader view starts at the top and holds a far jump while text arrives', as
   await expect(sheet(500)).toBeInViewport()
   await expect(pageBox()).toHaveValue('500')
 })
+
+const pages = () => page.getByRole('region', { name: 'Pages' })
+const scrolled = () => pages().evaluate((el) => ({ left: el.scrollLeft, most: el.scrollWidth - el.clientWidth }))
+const zoomTo = async (label: string) => {
+  await zoom().click()
+  await page.getByRole('menuitem', { name: label, exact: true }).click()
+  await expect(page.getByRole('menu')).toBeHidden()
+  await expect.poll(percent).toBe(parseInt(label, 10))
+}
+
+test('the place within a page is kept across tabs and reader view', async () => {
+  await open(await fixtures.lease(dir))
+  await goTo('2')
+  await pages().evaluate((el) => (el.scrollTop += 300))
+  await expect.poll(async () => (await rect(2)).top).toBeLessThan((await pages().boundingBox())!.y - 200)
+  const before = (await rect(2)).top
+  const moved = async () => Math.abs((await rect(2)).top - before)
+
+  await open(await fixtures.scanned(dir))
+  // Page 1 of the first file may still be there when `open` looks.
+  await expect(page.getByRole('tab', { name: 'scanned.pdf' })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('tab', { name: 'sample-lease.pdf' }).click()
+  await expect(sheet(2).locator('canvas')).toBeVisible()
+  await expect.poll(moved).toBeLessThan(2)
+
+  await button('Reader view').click()
+  await expect(sheet(2)).toContainText('Term and rent')
+  await button('Reader view').click()
+  await expect(sheet(2).locator('canvas')).toBeVisible()
+  await expect.poll(moved).toBeLessThan(2)
+})
+
+test('zooming does not recentre a view scrolled sideways', async () => {
+  await open(await fixtures.lease(dir))
+  await zoomTo('400%')
+  // Centred until the user says otherwise.
+  const centred = await scrolled()
+  expect(Math.abs(centred.left - centred.most / 2)).toBeLessThan(2)
+  await pages().evaluate((el) => (el.scrollLeft = 0))
+  await page.waitForTimeout(200)
+  await page.keyboard.press('Control+=')
+  await expect.poll(percent).toBe(500)
+  await page.waitForTimeout(200)
+  const after = await scrolled()
+  expect(after.left).toBeLessThan(after.most / 4)
+})
+
+test('zoom buttons stop at the ends', async () => {
+  await open(await fixtures.lease(dir))
+  await zoomTo('400%')
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Control+=')
+  await expect.poll(percent).toBe(800)
+  await expect(button('Zoom in')).toBeDisabled()
+  await expect(button('Zoom out')).toBeEnabled()
+  await zoomTo('50%')
+  await page.keyboard.press('Control+-')
+  await page.keyboard.press('Control+-')
+  await expect.poll(percent).toBe(10)
+  await expect(button('Zoom out')).toBeDisabled()
+  await expect(button('Zoom in')).toBeEnabled()
+})

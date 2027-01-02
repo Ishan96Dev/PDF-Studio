@@ -18,6 +18,16 @@
 
 .ruler text {
   fill: currentColor;
+  dominant-baseline: hanging;
+}
+
+/* A step along the ruler from the tick's line. */
+.top text {
+  translate: var(--s1) var(--border-width);
+}
+
+.left text {
+  translate: var(--border-width) calc(-1 * var(--s1));
 }
 
 .top {

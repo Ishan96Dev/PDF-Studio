@@ -3,7 +3,7 @@ import { safeLink } from '../../src/shared/links'
 import { currentPage, layoutPages } from '../../src/renderer/src/view/layout'
 import { reflow } from '../../src/renderer/src/view/reflow'
 import { rulerTicks } from '../../src/renderer/src/view/ruler'
-import { nextZoom } from '../../src/renderer/src/view/zoom'
+import { nextZoom, outputScale } from '../../src/renderer/src/view/zoom'
 
 describe('safeLink', () => {
   it.each(['http://example.com/', 'https://example.com/a?b=1', 'mailto:someone@example.com'])('allows %s', (url) => {
@@ -29,6 +29,37 @@ describe('safeLink', () => {
     ['https://example.com/']
   ])('refuses %o', (url) => {
     expect(safeLink(url)).toBeNull()
+  })
+})
+
+describe('mailto links', () => {
+  it('keep only who, what and the copies', () => {
+    expect(safeLink('mailto:a@example.com?subject=Hi%20there&attach=C:%5Cx&body=a+b&CC=b@example.com&bcc=c@example.com&to=d@example.com')).toBe(
+      'mailto:a@example.com?subject=Hi%20there&body=a+b&CC=b@example.com&bcc=c@example.com&to=d@example.com'
+    )
+  })
+
+  it.each([
+    'mailto:a@example.com?attach=x',
+    'mailto:a@example.com?%61ttachment=x',
+    'mailto:a@example.com?in-reply-to=x&%=1',
+    'mailto:a@example.com#?attach=x'
+  ])('drop the rest of %s', (url) => {
+    expect(safeLink(url)).toBe('mailto:a@example.com')
+  })
+})
+
+describe('outputScale', () => {
+  it('is the screen ratio for an ordinary page', () => expect(outputScale(800, 1100, 1.5)).toBe(1.5))
+
+  it('keeps the area within 16 megapixels', () => {
+    const scale = outputScale(6000, 8000, 2)
+    expect(6000 * scale * 8000 * scale).toBeLessThanOrEqual(16 * 1024 * 1024 + 1)
+  })
+
+  it('keeps each side of a long thin page within what a canvas can be', () => {
+    expect(100000 * outputScale(10, 100000, 2)).toBeLessThanOrEqual(16384)
+    expect(100000 * outputScale(100000, 10, 2)).toBeLessThanOrEqual(16384)
   })
 })
 

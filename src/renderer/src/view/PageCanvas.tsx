@@ -2,9 +2,12 @@ import { TextLayer, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist'
 import { memo, useEffect, useRef, useState } from 'react'
 import { LinkLayer } from './LinkLayer'
 import styles from './PageView.module.css'
+import { outputScale } from './zoom'
 
-// The most pixels one page may take, whatever the zoom and screen.
-const MAX_PIXELS = 16 * 1024 * 1024
+// A canvas keeps its memory until it is collected, unless it is emptied.
+const free = (canvas: HTMLCanvasElement | null | undefined): void => {
+  if (canvas) canvas.width = canvas.height = 0
+}
 
 // The screen's pixels per CSS pixel; it changes when the window changes screen.
 function usePixelRatio(): number {
@@ -39,32 +42,41 @@ export const PageCanvas = memo(function PageCanvas(props: Props) {
   const text = useRef<HTMLDivElement>(null)
   const ratio = usePixelRatio()
   const [failed, setFailed] = useState(false)
+  // Settles when the latest drawing is over, however it ended.
+  const drawing = useRef<Promise<unknown>>(Promise.resolve())
 
   // The old picture stays, stretched, until the new one is ready.
   useEffect(() => {
     let task: RenderTask | undefined
     let left = false
-    void (async () => {
+    let canvas: HTMLCanvasElement | undefined
+    const host = paper.current!
+    drawing.current = (async () => {
       const page = await doc.getPage(number)
       if (left) return
       const viewport = page.getViewport({ scale, rotation: (page.rotate + rotation) % 360 })
-      const output = Math.min(ratio, Math.sqrt(MAX_PIXELS / (viewport.width * viewport.height)))
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.floor(viewport.width * output)
-      canvas.height = Math.floor(viewport.height * output)
+      const output = outputScale(viewport.width, viewport.height, ratio)
+      canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.floor(viewport.width * output))
+      canvas.height = Math.max(1, Math.floor(viewport.height * output))
       canvas.setAttribute('role', 'img')
       canvas.setAttribute('aria-label', `Page ${number}`)
       task = page.render({ canvas, viewport, transform: [output, 0, 0, output, 0, 0] })
       await task.promise
       if (left) return
-      paper.current!.replaceChildren(canvas)
+      const old = host.querySelector('canvas')
+      host.replaceChildren(canvas)
+      free(old)
       setFailed(false)
-    })().catch((error) => {
-      // A newer drawing or a closed tab cancels this one, which is not a fault.
-      if (left) return
-      console.error(error)
-      setFailed(true)
-    })
+    })()
+      .catch((error) => {
+        // A newer drawing or a closed tab cancels this one, which is not a fault.
+        if (left) return
+        console.error(error)
+        setFailed(true)
+      })
+      // One that was cancelled or failed is never shown.
+      .finally(() => canvas?.parentNode !== host && free(canvas))
     return () => {
       left = true
       task?.cancel()
@@ -95,14 +107,18 @@ export const PageCanvas = memo(function PageCanvas(props: Props) {
     }
   }, [doc, number, scale, rotation])
 
-  // Leaving the view gives the memory back.
+  // Leaving the view gives the memory back: the picture, and what PDF.js keeps
+  // to draw it again. Declared after the drawing, so that is cancelled first.
   useEffect(() => {
     const host = paper.current!
     return () => {
-      const canvas = host.querySelector('canvas')
-      if (canvas) canvas.width = canvas.height = 0
+      free(host.querySelector('canvas'))
+      void drawing.current
+        .then(async () => (await doc.getPage(number)).cleanup())
+        // A closed document has already let everything go.
+        .catch(() => {})
     }
-  }, [])
+  }, [doc, number])
 
   return (
     <div

@@ -11,6 +11,12 @@ import { usePageSizes } from './usePageSizes'
 // CSS pixels in a point.
 const PER_POINT = 96 / 72
 
+// Where the view is in a document: the page, how far into it (and how tall it
+// was then), and how far along the width the middle of the view is. Kept while
+// the view is away, on another tab or in reader view, and gone with the document.
+type Anchor = { page: number; into: number; height: number; along: number; jump: number }
+const anchors = new WeakMap<Session['doc'], Anchor>()
+
 // The spacing between and around pages, from the theme's grid.
 function spacing(): { gap: number; pad: number } {
   const style = getComputedStyle(document.documentElement)
@@ -85,39 +91,47 @@ function Pages({ session }: { session: Session }) {
   const height = Math.floor(total.h + offsetY + (single ? offsetY : pad))
   const offsetX = (width - total.w) / 2
 
-  // Where the top of the view is, from the top of a page, so that it can be put
-  // back after a zoom, a resize or a turn.
-  const anchor = useRef({ page, into: -pad, height: 0, jump })
-  const lastTop = useRef(-1)
+  // Put back after a zoom, a resize, a turn or a return to this document.
+  const anchor = useRef(anchors.get(doc) ?? { page, into: -pad, height: 0, along: 0.5, jump })
+  const last = useRef({ left: -1, top: -1 })
+  const keep = (next: Anchor): void => {
+    anchor.current = next
+    anchors.set(doc, next)
+  }
 
   useLayoutEffect(() => {
     const element = scroller.current!
     if (!boxes.length) return
     let from = anchor.current
     // A jump, or a page chosen from outside, starts at the top of that page.
-    if (from.jump !== jump || from.page !== page) from = { page, into: -pad, height: 0, jump }
+    if (from.jump !== jump || from.page !== page) from = { ...from, page, into: -pad, height: 0, jump }
     const box = boxes.find((b) => b.page === from.page) ?? boxes[0]
     const into = from.into < 0 || !from.height ? from.into : (from.into * box.h) / from.height
     element.scrollTop = box.y + offsetY + into
-    element.scrollLeft = (width - element.clientWidth) / 2
-    lastTop.current = element.scrollTop
-    anchor.current = { page: from.page, into, height: box.h, jump }
-    setScroll({ left: element.scrollLeft, top: element.scrollTop })
+    element.scrollLeft = from.along * width - element.clientWidth / 2
+    last.current = { left: element.scrollLeft, top: element.scrollTop }
+    keep({ ...from, into, height: box.h })
+    setScroll(last.current)
     // `page` is left out: scrolling changes it, and must not scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boxes, offsetY, width, jump, pad])
 
   const onScroll = (): void => {
     const element = scroller.current!
-    setScroll({ left: element.scrollLeft, top: element.scrollTop })
-    // Our own scrolling, or sideways only: the page is the same.
-    if (Math.abs(element.scrollTop - lastTop.current) < 1 || !boxes.length) return
-    lastTop.current = element.scrollTop
-    const top = element.scrollTop - offsetY
-    const now = currentPage(boxes, top, view.h)
-    const box = boxes.find((b) => b.page === now)!
-    anchor.current = { page: now, into: top - box.y, height: box.h, jump }
-    if (now !== page) useSessions.getState().update(id, { page: now })
+    const now = { left: element.scrollLeft, top: element.scrollTop }
+    setScroll(now)
+    // Our own scrolling lands where `last` says, and changes nothing.
+    const sideways = Math.abs(now.left - last.current.left) >= 1
+    const down = Math.abs(now.top - last.current.top) >= 1
+    last.current = now
+    if (!boxes.length) return
+    if (sideways) keep({ ...anchor.current, along: (now.left + element.clientWidth / 2) / width })
+    if (!down) return
+    const top = now.top - offsetY
+    const shownPage = currentPage(boxes, top, view.h)
+    const box = boxes.find((b) => b.page === shownPage)!
+    keep({ ...anchor.current, page: shownPage, into: top - box.y, height: box.h, jump })
+    if (shownPage !== page) useSessions.getState().update(id, { page: shownPage })
   }
 
   // With one page at a time, the keys that scroll also turn the page at an end.

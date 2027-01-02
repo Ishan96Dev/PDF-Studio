@@ -41,13 +41,13 @@ export function Ruler({
         <g key={i}>
           {tick(at, 100, 'line')}
           {top ? (
-            <text x={at} y="0" dx="3" dy="1em">
+            <text x={at} y="0">
               {label}
             </text>
           ) : (
             // Turned to read upwards, starting just above its line.
             <svg y={at} overflow="visible">
-              <text transform="rotate(-90)" x="3" y="0" dy="1em">
+              <text transform="rotate(-90)" x="0" y="0">
                 {label}
               </text>
             </svg>
