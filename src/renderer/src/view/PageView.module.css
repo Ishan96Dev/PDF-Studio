@@ -107,6 +107,30 @@
   color: transparent;
 }
 
+/* Where Find's matches are. Above the text, and never in the way of it. */
+.found {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.match {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: var(--border-width);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* A dark line inside a light one shows on white paper and on night paper.
+   Both are outside the box, clear of the letters. */
+.match[data-match='current'] {
+  box-shadow:
+    0 0 0 var(--border-width) var(--paper-ink),
+    0 0 0 var(--focus-width) var(--paper);
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
 /* Dragging with these tools does not select text. */
 .scroller:is([data-tool='hand'], [data-tool='snapshot']) .sheet {
   user-select: none;
@@ -258,5 +282,18 @@
   .selection {
     border: var(--focus-width) solid Highlight;
     outline-color: Canvas;
+  }
+
+  /* The picture under a match must stay readable, so the fill stays thin. */
+  .match {
+    forced-color-adjust: none;
+    border: var(--border-width) solid Highlight;
+    background: color-mix(in srgb, Highlight 25%, transparent);
+  }
+
+  .match[data-match='current'] {
+    border: var(--focus-width) solid Highlight;
+    outline: var(--border-width) solid CanvasText;
+    background: color-mix(in srgb, Highlight 45%, transparent);
   }
 }

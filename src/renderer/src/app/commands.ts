@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import type { OpenedFile } from '../../../shared/api'
 import { useSessions } from '../doc/session'
+import { showFind, showProperties } from '../panels/choice'
 import type { Command } from '../ui/CommandPalette'
 import { toast } from '../ui/Toast'
 import { stepZoom } from '../view/state'
@@ -43,6 +44,8 @@ export function useCommands(): Command[] {
       // Only what can be done right now is listed.
       ...(activeId
         ? [
+            { id: 'find', title: 'Find in document', keywords: ['search'], run: showFind },
+            { id: 'properties', title: 'Document properties', keywords: ['info', 'word count'], run: showProperties },
             { id: 'close', title: 'Close document', keywords: ['tab'], run: closeActive },
             { id: 'home', title: 'Go to Home', keywords: ['recent'], run: showHome }
           ]
@@ -70,7 +73,16 @@ const dialogOpen = (): boolean => !!document.querySelector('[role="dialog"][data
 const typing = (target: EventTarget | null): boolean =>
   target instanceof Element && !!target.closest('input, textarea, select, [contenteditable], [role="menu"], [role="listbox"]')
 
-const shortcuts: Record<string, () => void> = { KeyO: openFiles, KeyW: closeActive, KeyK: showPalette }
+const findInDocument = (): void => {
+  if (useSessions.getState().activeId) showFind()
+}
+
+const shortcuts: Record<string, () => void> = {
+  KeyF: findInDocument,
+  KeyO: openFiles,
+  KeyW: closeActive,
+  KeyK: showPalette
+}
 
 export function useShortcuts(): void {
   useEffect(() => {

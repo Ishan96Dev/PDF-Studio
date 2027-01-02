@@ -3,6 +3,7 @@ import {
   File,
   Hand,
   ImageDown,
+  Info,
   Moon,
   MousePointer2,
   RotateCw,
@@ -38,7 +39,16 @@ function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
   buttons[(at + step + buttons.length) % buttons.length]?.focus()
 }
 
-export function ReadToolbar({ session }: { session: Session }) {
+export function ReadToolbar({
+  session,
+  properties,
+  onProperties
+}: {
+  session: Session
+  // Whether Properties is on screen.
+  properties: boolean
+  onProperties: () => void
+}) {
   const { id, reader } = session
   const update = useSessions((s) => s.update)
   const rulers = useView((s) => s.rulers)
@@ -96,6 +106,7 @@ export function ReadToolbar({ session }: { session: Session }) {
           disabled={reader}
           onClick={() => useView.setState({ rulers: !rulers })}
         />
+        <IconButton label="Properties" icon={<Info />} pressed={properties} onClick={onProperties} />
       </div>
     </div>
   )

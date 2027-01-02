@@ -1,5 +1,6 @@
 import { TextLayer, type PDFDocumentProxy } from 'pdfjs-dist'
-import { memo, useEffect, useRef } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
+import { FindLayer } from './FindLayer'
 import { LinkLayer } from './LinkLayer'
 import { PagePicture } from './PagePicture'
 import styles from './PageView.module.css'
@@ -22,11 +23,14 @@ type Props = {
 export const PageCanvas = memo(function PageCanvas(props: Props) {
   const { sessionId, doc, number, scale, rotation, left, top, width, height } = props
   const text = useRef<HTMLDivElement>(null)
+  // The text layer's elements, once they are all there.
+  const [spans, setSpans] = useState<HTMLElement[] | null>(null)
 
   useEffect(() => {
     let layer: TextLayer | undefined
     let left = false
     const container = text.current!
+    setSpans(null)
     void (async () => {
       const page = await doc.getPage(number)
       if (left) return
@@ -38,6 +42,7 @@ export const PageCanvas = memo(function PageCanvas(props: Props) {
       container.replaceChildren()
       layer = new TextLayer({ textContentSource: page.streamTextContent(), container, viewport })
       await layer.render()
+      if (!left) setSpans(layer.textDivs)
     })().catch((error) => {
       if (!left) console.error(error)
     })
@@ -57,6 +62,7 @@ export const PageCanvas = memo(function PageCanvas(props: Props) {
     >
       <PagePicture sessionId={sessionId} doc={doc} number={number} scale={scale} rotation={rotation} />
       <div ref={text} className={`textLayer ${styles.text}`} />
+      <FindLayer sessionId={sessionId} number={number} spans={spans} />
       <LinkLayer sessionId={sessionId} doc={doc} number={number} rotation={rotation} />
     </div>
   )

@@ -1,4 +1,5 @@
 .toolbar {
+  container-type: inline-size;
   display: flex;
   flex: none;
   align-items: center;
@@ -19,4 +20,15 @@
 .group + .group {
   padding-left: var(--s2);
   border-left: var(--border-width) solid var(--border);
+}
+
+/* Between two panels in a small window, the buttons draw in to fit. */
+@container (max-width: 540px) {
+  .group {
+    --control-height: var(--s7);
+  }
+
+  .group + .group {
+    padding-left: var(--s1);
+  }
 }

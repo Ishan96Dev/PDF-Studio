@@ -1,5 +1,5 @@
 import { Search, X } from 'lucide-react'
-import { useId, useRef } from 'react'
+import { useId, useRef, type KeyboardEvent, type RefObject } from 'react'
 import { errorProps, Field } from './Field'
 import styles from './Field.module.css'
 import own from './SearchBox.module.css'
@@ -9,16 +9,22 @@ export function SearchBox({
   value,
   onChange,
   error,
-  disabled
+  disabled,
+  inputRef,
+  onKeyDown
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   error?: string
   disabled?: boolean
+  inputRef?: RefObject<HTMLInputElement | null>
+  // Sees each key first; preventing it keeps the box's own Escape from acting.
+  onKeyDown?: (e: KeyboardEvent) => void
 }) {
   const id = useId()
-  const input = useRef<HTMLInputElement>(null)
+  const fallback = useRef<HTMLInputElement>(null)
+  const input = inputRef ?? fallback
   return (
     <Field label={label} htmlFor={id} error={error} disabled={disabled} hideLabel>
       <div className={styles.box}>
@@ -32,6 +38,8 @@ export function SearchBox({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
+            onKeyDown?.(e)
+            if (e.defaultPrevented) return
             if (e.key !== 'Escape' || !value) return
             // Only the text goes; an enclosing popover or dialog stays open.
             e.preventDefault()
