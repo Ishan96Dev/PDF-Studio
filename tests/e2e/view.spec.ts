@@ -39,7 +39,7 @@ const pageBox = () => page.getByRole('textbox', { name: 'Page number' })
 const zoom = () => page.getByRole('button', { name: /^Zoom level/ })
 const button = (name: string) => page.getByRole('button', { name, exact: true })
 const rect = (n: number) => sheet(n).evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect)
-const canvases = () => page.locator('canvas').count()
+const canvases = () => page.locator('[data-page] canvas').count()
 const percent = async () => parseInt((await zoom().textContent())!, 10)
 
 async function goTo(text: string): Promise<void> {
@@ -191,7 +191,7 @@ test('links jump inside the file, ask before leaving it, and nothing else runs',
 test('the bars fit at the smallest window with both panels open', async () => {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1024, 700))
   await open(await fixtures.long(dir))
-  await button('Document details').click()
+  await button('Side panel').click()
   await button('Options').click()
   for (const bar of [page.getByRole('contentinfo'), page.getByRole('toolbar', { name: 'View' })]) {
     expect(await bar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)

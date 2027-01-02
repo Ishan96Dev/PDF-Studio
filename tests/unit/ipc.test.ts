@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { registerIpc } from '../../src/main/ipc'
 
-const { handlers, written, external, win, clip, decoded } = vi.hoisted(() => {
+const { handlers, written, external, win, clip, decoded, saveDialog, writeFile } = vi.hoisted(() => {
   const win = { full: false, isFullScreen: () => win.full, setFullScreen: (on: boolean) => void (win.full = on) }
   return {
     handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -9,12 +9,20 @@ const { handlers, written, external, win, clip, decoded } = vi.hoisted(() => {
     external: vi.fn(),
     win,
     clip: vi.fn(),
+    saveDialog: vi.fn(),
+    writeFile: vi.fn(),
     decoded: { empty: false }
   }
 })
 
+vi.mock('node:fs/promises', async (original) => ({
+  ...(await original<typeof import('node:fs/promises')>()),
+  writeFile
+}))
+
 vi.mock('electron', () => ({
-  app: { getPath: () => '.' },
+  app: { getPath: (name: string) => (name === 'downloads' ? 'C:\\Downloads' : '.') },
+  dialog: { showSaveDialog: saveDialog },
   BrowserWindow: { fromWebContents: () => win },
   shell: { openExternal: external },
   clipboard: { write: clip },
@@ -114,5 +122,49 @@ describe('ipc', () => {
     expect(() => copy(png(10, 10))).toThrow('Invalid image')
     decoded.empty = false
     expect(clip).not.toHaveBeenCalled()
+  })
+
+  const save = (value: unknown) => handlers.get('files:saveAs')!(event, value) as Promise<string | null>
+  const data = new Uint8Array([1, 2, 3])
+
+  it('saves only where the user chose, under a name made safe', async () => {
+    saveDialog.mockResolvedValue({ canceled: false, filePath: 'D:\\chosen\\mine.bin' })
+    await expect(save({ name: '..\\..\\CON.txt', data })).resolves.toBe('D:\\chosen\\mine.bin')
+    expect(saveDialog.mock.calls[0][1]).toEqual({ defaultPath: 'C:\\Downloads\\_CON.txt' })
+    expect(writeFile).toHaveBeenCalledExactlyOnceWith('D:\\chosen\\mine.bin', data)
+    // Nothing is ever opened or run.
+    expect(external).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing when the user cancels', async () => {
+    writeFile.mockClear()
+    saveDialog.mockResolvedValue({ canceled: true, filePath: '' })
+    await expect(save({ name: 'a.txt', data })).resolves.toBeNull()
+    expect(writeFile).not.toHaveBeenCalled()
+  })
+
+  it('says so, without paths or codes, when the file cannot be written', async () => {
+    saveDialog.mockResolvedValue({ canceled: false, filePath: 'D:\\locked\\a.txt' })
+    writeFile.mockRejectedValueOnce(new Error('EPERM: D:\\locked\\a.txt'))
+    await expect(save({ name: 'a.txt', data })).rejects.toThrow(/^a\.txt couldn't be saved\.$/)
+  })
+
+  it('refuses anything that is not a name and some bytes', async () => {
+    saveDialog.mockClear()
+    const huge = new Uint8Array(0)
+    Object.defineProperty(huge, 'byteLength', { value: 513 * 1024 * 1024 })
+    for (const value of [
+      undefined,
+      null,
+      'a.txt',
+      { name: 7, data },
+      { name: 'a.txt', data: 'text' },
+      { name: 'a.txt', data: [1, 2] },
+      { name: 'a'.repeat(40000), data },
+      { name: 'a.txt', data: huge }
+    ]) {
+      await expect(async () => save(value)).rejects.toThrow('Invalid file')
+    }
+    expect(saveDialog).not.toHaveBeenCalled()
   })
 })

@@ -79,14 +79,14 @@ test('a file given at launch reaches the page once', async () => {
   const path = await makePdf('at launch.pdf')
   app = await electron.launch({ args: args(path) })
   const page = await app.firstWindow()
-  await expect(page.getByRole('tab')).toHaveText(['at launch.pdf'])
+  await expect(page.getByRole('tablist', { name: 'Open documents' }).getByRole('tab')).toHaveText(['at launch.pdf'])
   expect((await page.evaluate(() => window.studio.listRecents())).map((r) => r.path)).toEqual([path])
 
   await page.reload()
   const again = await watchOpenedFiles(page)
   await page.waitForTimeout(500)
   expect(await again()).toEqual([])
-  await expect(page.getByRole('tab')).toHaveCount(0)
+  await expect(page.getByRole('tablist', { name: 'Open documents' }).getByRole('tab')).toHaveCount(0)
 })
 
 test('a second instance hands its file to the running window', async () => {

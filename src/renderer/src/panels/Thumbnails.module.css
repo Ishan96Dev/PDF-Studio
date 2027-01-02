@@ -1,0 +1,80 @@
+.list {
+  composes: list from './SidePanel.module.css';
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  /* The pages stay in the middle of the panel beside a scroll bar. */
+  scrollbar-gutter: stable both-edges;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  padding: var(--s3) 0 var(--s2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--duration);
+}
+
+.item:hover {
+  background: var(--hover);
+}
+
+.item:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.item[aria-current] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--font-weight-title);
+}
+
+.frame {
+  position: relative;
+  display: block;
+  flex: none;
+  background: var(--paper);
+  box-shadow: var(--shadow-page);
+}
+
+.item[aria-current] .frame {
+  outline: var(--focus-width) solid var(--accent);
+}
+
+/* The note for a page that cannot be drawn has little room here. */
+.frame p {
+  padding: var(--s2);
+}
+
+.list[data-night] .frame > [data-paper] {
+  filter: var(--night-filter);
+}
+
+@media (forced-colors: active) {
+  .frame {
+    outline: var(--border-width) solid CanvasText;
+  }
+
+  .item[aria-current] .frame {
+    outline: var(--focus-width) solid Highlight;
+  }
+
+  .item[aria-current] .number {
+    forced-color-adjust: none;
+    padding: 0 var(--s2);
+    border-radius: var(--radius-sm);
+    background: Highlight;
+    color: HighlightText;
+  }
+}

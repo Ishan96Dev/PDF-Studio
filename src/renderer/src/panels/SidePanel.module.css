@@ -1,0 +1,223 @@
+.side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--side-width);
+  min-height: 0;
+  border-right: var(--border-width) solid var(--border);
+  background: var(--surface);
+}
+
+.root {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* As tall as the toolbar beside it, so the two rules make one line. */
+.tabs {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(4, var(--control-height));
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  height: var(--tabbar-height);
+  padding: 0 var(--s4);
+  border-bottom: var(--border-width) solid var(--border);
+}
+
+.tab {
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--duration),
+    color var(--duration);
+}
+
+.tab svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.tab[data-state='active'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.tab:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  outline: none;
+}
+
+.panel[data-state='inactive'] {
+  display: none;
+}
+
+.heading {
+  flex: none;
+  margin: 0;
+  padding: var(--s4) var(--s4) var(--s2);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-title);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* What each panel holds, and the only part that scrolls. */
+.list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 var(--s2) var(--s3);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.note {
+  margin: 0;
+  padding: var(--s2) var(--s4);
+  color: var(--text-muted);
+  line-height: var(--s5);
+}
+
+/* A row of a list: a bookmark, a layer or an attachment. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: var(--control-height);
+  padding: 0 var(--s2);
+  border-radius: var(--radius-sm);
+}
+
+.mark {
+  composes: row;
+  /* Eight steps are all the room there is to step in. */
+  padding-left: calc(var(--s2) + (min(var(--level), 8) - 1) * var(--s3));
+  cursor: pointer;
+  user-select: none;
+}
+
+.mark:hover {
+  background: var(--hover);
+}
+
+.mark:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.mark[aria-disabled='true'] {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.twist {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--s5);
+  height: var(--s5);
+  border-radius: var(--radius-sm);
+}
+
+button.twist,
+.twist svg {
+  cursor: pointer;
+}
+
+.twist svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  transition: rotate var(--duration);
+}
+
+.mark[aria-expanded='true'] .twist svg {
+  rotate: 90deg;
+}
+
+.title {
+  min-width: 0;
+  padding: var(--s1) 0;
+  overflow-wrap: anywhere;
+  line-height: var(--s5);
+}
+
+.layer {
+  composes: row;
+  padding-left: calc(var(--s2) + min(var(--level), 8) * var(--s3));
+}
+
+/* A long name wraps beside its box. */
+.layer label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.group {
+  composes: layer;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-title);
+}
+
+.file {
+  composes: row;
+  gap: var(--s2);
+  padding-top: var(--s1);
+  padding-bottom: var(--s1);
+}
+
+.file > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: var(--s5);
+}
+
+.about {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+
+@media (forced-colors: active) {
+  .tab[data-state='active'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .tab[data-state='active']:focus-visible {
+    outline-color: Highlight;
+  }
+
+  .mark[aria-disabled='true'] {
+    color: GrayText;
+  }
+}

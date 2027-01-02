@@ -11,10 +11,12 @@ import {
   type IpcMainInvokeEvent,
   type OpenDialogOptions
 } from 'electron'
-import { join } from 'node:path'
+import { writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { MAX_PIXELS, MAX_SIDE } from '../shared/images'
+import { MAX_SAVE_BYTES } from '../shared/limits'
 import { safeLink } from '../shared/links'
-import { openPaths, openRecent, removeRecent, takeQueued } from './files'
+import { openPaths, openRecent, removeRecent, safeFileName, takeQueued } from './files'
 import { readRecents } from './recents'
 import { isAppearance, readSettings, writeSettings } from './settings'
 
@@ -42,6 +44,28 @@ function pictureFrom(value: unknown): Buffer | null {
   const height = bytes.readUInt32BE(20)
   const fits = width > 0 && height > 0 && width <= MAX_SIDE && height <= MAX_SIDE && width * height <= MAX_PIXELS
   return fits ? bytes : null
+}
+
+// Far longer than any real name; what is kept of it is much shorter.
+const MAX_NAME = 32 * 1024
+
+// Writes a file the document carries to where the user says, and nowhere else.
+// It is never opened or run.
+async function saveAs(value: unknown, window: BrowserWindow | null): Promise<string | null> {
+  const { name, data } = (value ?? {}) as { name?: unknown; data?: unknown }
+  if (typeof name !== 'string' || name.length > MAX_NAME) throw new Error('Invalid file')
+  if (!(data instanceof Uint8Array) || data.byteLength > MAX_SAVE_BYTES) throw new Error('Invalid file')
+  const options = { defaultPath: join(app.getPath('downloads'), safeFileName(name)) }
+  // The dialog itself asks before a file is replaced.
+  const result = await (window ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options))
+  if (result.canceled || !result.filePath) return null
+  try {
+    await writeFile(result.filePath, data)
+  } catch (error) {
+    console.error(error)
+    throw new Error(`${basename(result.filePath)} couldn't be saved.`)
+  }
+  return result.filePath
 }
 
 // Every channel goes through here: only the window's own top frame may call.
@@ -83,6 +107,8 @@ export function registerIpc(): void {
   handle('files:listRecents', () => readRecents(recentsFile()))
   handle('files:removeRecent', (value) => removeRecent(value, recentsFile()))
   handle('files:takeQueued', () => open(takeQueued()))
+
+  handle('files:saveAs', (value, event) => saveAs(value, BrowserWindow.fromWebContents(event.sender)))
 
   // The page has asked the user already; the address is still checked here.
   handle('links:open', (value) => {

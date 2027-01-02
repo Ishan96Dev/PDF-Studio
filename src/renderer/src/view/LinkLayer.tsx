@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useEffect, useState } from 'react'
 import { safeLink } from '../../../shared/links'
+import { pageOf } from './destination'
 import styles from './PageView.module.css'
 import { scrollToPage, useView } from './state'
 
@@ -8,19 +9,6 @@ import { scrollToPage, useView } from './state'
 const MOST = 500
 
 type Link = { left: number; top: number; width: number; height: number; url?: string; page?: number }
-
-// The page a destination inside the file points at.
-async function pageOf(doc: PDFDocumentProxy, dest: unknown): Promise<number | undefined> {
-  try {
-    const target = typeof dest === 'string' ? await doc.getDestination(dest) : dest
-    if (!Array.isArray(target)) return
-    const [ref] = target
-    const index = typeof ref === 'number' ? ref : await doc.getPageIndex(ref)
-    if (index >= 0 && index < doc.numPages) return index + 1
-  } catch {
-    // A broken destination is not a link.
-  }
-}
 
 // Places are fractions of the page, so they hold at any zoom.
 async function linksOf(doc: PDFDocumentProxy, number: number, rotation: number): Promise<Link[]> {

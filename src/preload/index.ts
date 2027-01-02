@@ -65,6 +65,7 @@ const studio: StudioApi = {
     return unsubscribe
   },
   onOpenErrors: (cb) => openFailures.subscribe(cb),
+  saveAs: (name, data) => invoke('files:saveAs', { name, data }),
   openLink: (url) => invoke('links:open', url),
   toggleFullScreen: () => invoke('window:toggleFullScreen'),
   copyImage: (png) => invoke('clipboard:writeImage', png)

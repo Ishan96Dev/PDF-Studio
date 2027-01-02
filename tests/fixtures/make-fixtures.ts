@@ -266,7 +266,55 @@ async function links(dir: string, name = 'links.pdf'): Promise<string> {
   return save(dir, name, await doc.save())
 }
 
+// Bookmarks of every kind, and an attachment whose name tries to get out.
+async function hostile(dir: string, name = 'hostile.pdf'): Promise<string> {
+  const doc = await PDFDocument.create()
+  const { context } = doc
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const pages = [1, 2, 3].map((n) => {
+    const page = doc.addPage(A4)
+    page.drawText(`Schedule ${n}`, { x: 64, y: 780, size: 14, font, color: ink })
+    return page
+  })
+  type Mark = { title: string; entry?: Record<string, unknown>; children?: Mark[] }
+  const uri = (target: string) => ({ A: { S: 'URI', URI: PDFString.of(target) } })
+  const marks: Mark[] = [
+    {
+      title: 'Closed group',
+      children: [{ title: 'Third schedule', entry: { Dest: [pages[2].ref, 'Fit'] } }]
+    },
+    { title: 'Web terms', entry: uri('https://example.com/terms') },
+    { title: 'Local program', entry: uri('file:///C:/Windows/System32/calc.exe') },
+    { title: 'Script', entry: { A: { S: 'JavaScript', JS: PDFString.of('app.alert(1)') } } }
+  ]
+  const write = (list: Mark[], parent: PDFRef): [PDFRef, PDFRef] => {
+    const refs = list.map(() => context.nextRef())
+    list.forEach((mark, i) => {
+      const kids = mark.children && write(mark.children, refs[i])
+      context.assign(
+        refs[i],
+        context.obj({
+          Title: PDFString.of(mark.title),
+          Parent: parent,
+          ...(mark.entry as object),
+          ...(kids && { First: kids[0], Last: kids[1], Count: -mark.children!.length }),
+          ...(i > 0 && { Prev: refs[i - 1] }),
+          ...(i < list.length - 1 && { Next: refs[i + 1] })
+        })
+      )
+    })
+    return [refs[0], refs[refs.length - 1]]
+  }
+  const root = context.nextRef()
+  const [first, last] = write(marks, root)
+  context.assign(root, context.obj({ Type: 'Outlines', First: first, Last: last, Count: marks.length }))
+  doc.catalog.set(PDFName.of('Outlines'), root)
+  await doc.attach(Buffer.from('not a program\n'), '..\\..\\CON.exe', { mimeType: 'application/octet-stream' })
+  return save(dir, name, await doc.save())
+}
+
 export const fixtures = {
+  hostile,
   links,
   foreign,
   lease,

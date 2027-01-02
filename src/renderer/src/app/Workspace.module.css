@@ -14,13 +14,6 @@
   padding: var(--s4);
   overflow-y: auto;
   background: var(--surface);
-}
-
-.start {
-  border-right: var(--border-width) solid var(--border);
-}
-
-.end {
   border-left: var(--border-width) solid var(--border);
 }
 
@@ -33,6 +26,7 @@
   text-transform: uppercase;
 }
 
+.details + .heading,
 .actions + .heading {
   margin-top: var(--s3);
   padding-top: var(--s4);

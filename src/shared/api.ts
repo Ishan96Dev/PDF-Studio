@@ -29,6 +29,9 @@ export interface StudioApi {
   onOpenFiles(cb: (files: OpenedFile[]) => void): () => void
   // Files that could not be opened, from any route except openRecent, which rejects.
   onOpenErrors(cb: (errors: OpenFailure[]) => void): () => void
+  // Asks where to save, suggesting the name made safe. Resolves with the path
+  // written, or null if the user cancelled.
+  saveAs(suggestedName: string, data: Uint8Array): Promise<string | null>
   // Opens a web or mail address outside the app; rejects anything else.
   openLink(url: string): Promise<void>
   toggleFullScreen(): Promise<void>

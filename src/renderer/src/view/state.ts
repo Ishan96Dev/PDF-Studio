@@ -9,6 +9,8 @@ export const useView = create(() => ({
   zoom: {} as Record<string, number>,
   // Counts the jumps asked for, so jumping to the current page still scrolls.
   jumps: {} as Record<string, number>,
+  // Counts the layer changes of each document, so that it is drawn again.
+  layers: {} as Record<string, number>,
   rulers: true,
   unit: 'in' as Unit,
   // A link waiting for the user's yes. The address stays while the dialog closes.

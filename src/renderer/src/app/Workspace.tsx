@@ -2,6 +2,7 @@ import { FolderOpen, Palette, PanelLeft, PanelRight, X } from 'lucide-react'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { useSessions, type Session } from '../doc/session'
+import { SidePanel } from '../panels/SidePanel'
 import { Button, IconButton } from '../ui'
 import { LinkDialog } from '../view/LinkDialog'
 import { PageBar } from '../view/PageBar'
@@ -15,7 +16,7 @@ import styles from './Workspace.module.css'
 const WIDE = '(min-width: 1200px)'
 
 // What the user chose, kept while moving between tabs.
-const useChosen = create<{ details?: boolean; options?: boolean }>(() => ({}))
+const useChosen = create<{ side?: boolean; options?: boolean }>(() => ({}))
 
 // Shown or hidden follows the window width until the user says otherwise.
 function usePanels() {
@@ -25,17 +26,17 @@ function usePanels() {
     const query = window.matchMedia(WIDE)
     const follow = (): void => {
       setWide(query.matches)
-      useChosen.setState({ details: undefined, options: undefined })
+      useChosen.setState({ side: undefined, options: undefined })
     }
     query.addEventListener('change', follow)
     return () => query.removeEventListener('change', follow)
   }, [])
-  const details = chosen.details ?? wide
+  const side = chosen.side ?? wide
   const options = chosen.options ?? wide
+  const shown = { side, options }
   return {
-    details,
-    options,
-    toggle: (side: 'details' | 'options') => useChosen.setState({ [side]: !(side === 'details' ? details : options) })
+    ...shown,
+    toggle: (panel: keyof typeof shown) => useChosen.setState({ [panel]: !shown[panel] })
   }
 }
 
@@ -67,7 +68,7 @@ function Details({ session }: { session: Session }) {
   }, [session.doc])
 
   return (
-    <aside className={`${styles.panel} ${styles.start}`} aria-label="Document details">
+    <>
       <h2 className={styles.heading}>Document</h2>
       <dl className={styles.details}>
         <Row label="Name">{session.name}</Row>
@@ -89,7 +90,7 @@ function Details({ session }: { session: Session }) {
             ))}
         </Row>
       </dl>
-    </aside>
+    </>
   )
 }
 
@@ -109,7 +110,8 @@ const KEYS = [
 function Options({ session }: { session: Session }) {
   const close = useSessions((s) => s.close)
   return (
-    <aside className={`${styles.panel} ${styles.end}`} aria-label="Options">
+    <aside className={styles.panel} aria-label="Options">
+      <Details session={session} />
       <h2 className={styles.heading}>Options</h2>
       <div className={styles.actions}>
         <Button label="Open file" icon={<FolderOpen />} onClick={openFiles} />
@@ -136,7 +138,7 @@ export function Workspace({ session }: { session: Session }) {
   return (
     <div className={styles.workspace}>
       <Rail />
-      {panels.details && <Details key={session.id} session={session} />}
+      {panels.side && <SidePanel key={`side-${session.id}`} session={session} />}
       <div className={styles.center}>
         <ReadToolbar session={session} />
         <main className={styles.stage} role="tabpanel" aria-labelledby={`tab-${session.id}`}>
@@ -146,10 +148,10 @@ export function Workspace({ session }: { session: Session }) {
           session={session}
           start={
             <IconButton
-              label="Document details"
+              label="Side panel"
               icon={<PanelLeft />}
-              pressed={panels.details}
-              onClick={() => panels.toggle('details')}
+              pressed={panels.side}
+              onClick={() => panels.toggle('side')}
             />
           }
           end={
@@ -162,7 +164,7 @@ export function Workspace({ session }: { session: Session }) {
           }
         />
       </div>
-      {panels.options && <Options session={session} />}
+      {panels.options && <Options key={`options-${session.id}`} session={session} />}
       <LinkDialog />
     </div>
   )
