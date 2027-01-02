@@ -27,10 +27,18 @@ jobs:
       # People add their own key in the app.
       - name: Build installer and portable exe
         run: npm run dist -- --publish never
-      - uses: actions/upload-artifact@v7
+      # archive: false hands out the .exe itself, not a zip. It takes one file a step.
+      - name: Upload setup installer
+        uses: actions/upload-artifact@v7
         with:
-          name: PDF-Studio-windows
-          path: release/*.exe
+          path: release/PDF-Studio-Setup-*.exe
+          archive: false
+          if-no-files-found: error
+      - name: Upload portable exe
+        uses: actions/upload-artifact@v7
+        with:
+          path: release/PDF-Studio-Portable-*.exe
+          archive: false
           if-no-files-found: error
 
   release:
@@ -42,7 +50,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: PDF-Studio-windows
-      - run: gh release create "$GITHUB_REF_NAME" *.exe --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+          pattern: '*.exe'
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.exe --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
