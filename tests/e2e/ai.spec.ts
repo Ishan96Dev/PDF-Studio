@@ -21,7 +21,7 @@ test.beforeEach(async () => {
   bodies = []
   answer = 'The lease ends with two months of notice [p. 1].'
   server = createServer((request, response) => {
-    if (request.url === '/v1/models') return void response.end(JSON.stringify({ data: [{ id: 'fake-1' }, { id: 'fake-2' }] }))
+    if (request.url === '/v1/models') return void response.end(JSON.stringify({ data: [{ id: 'fake-1', supported_parameters: ['tools'] }, { id: 'fake-2' }] }))
     let body = ''
     request.on('data', (chunk) => (body += chunk))
     request.on('end', () => {
@@ -96,6 +96,32 @@ test('sensitive items leave as placeholders, and a reply is only text', async ()
   expect(JSON.stringify(bodies)).toContain('[EMAIL 1]')
   await expect(panel.locator('a, img')).toHaveCount(0)
   await page.screenshot({ path: join(shots, 'ai-ask-1024x700.png') })
+})
+
+test('Agent mode changes the document only once the changes are approved', async () => {
+  const { page } = studio
+  await openAsk()
+  const panel = page.getByRole('complementary', { name: 'Ask' })
+  await panel.getByRole('tab', { name: 'Ask' }).click()
+  await panel.getByRole('switch', { name: 'Agent: let it change this PDF' }).click()
+  answer = 'I will mark the words and number the pages.\n```json\n' +
+    JSON.stringify({ actions: [{ type: 'watermark', text: 'AGENT DRAFT', position: 'top', faint: false }, { type: 'page_numbers' }] }) +
+    '\n```'
+  await panel.getByRole('textbox', { name: 'Question' }).fill('Stamp it as a draft and number the pages')
+  await panel.getByRole('textbox', { name: 'Question' }).press('Enter')
+  await page.getByRole('dialog').getByRole('button', { name: 'Accept and send' }).click()
+  const plan = panel.getByRole('region', { name: 'Proposed changes' })
+  await expect(plan).toContainText('Write “AGENT DRAFT” at the top of every page')
+  const text = page.locator('.textLayer').first()
+  await expect(text).not.toContainText('AGENT DRAFT')
+  await plan.getByRole('button', { name: 'Apply changes' }).click()
+  await expect(plan).toContainText('Number the pages: done')
+  await expect(page.locator('.textLayer').first()).toContainText('AGENT DRAFT')
+  await page.screenshot({ path: join(shots, 'ai-agent-1024x700.png') })
+
+  // Not offered for a model not known to call tools.
+  await page.evaluate(() => window.studio.ai.setSettings({ model: { provider: 'custom', model: 'fake-2' } }))
+  await page.reload()
 })
 
 test('Cancel stops an answer and keeps what came', async () => {

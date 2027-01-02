@@ -1,11 +1,9 @@
 # Builds the Windows installer and the portable .exe.
-# Every push to main keeps them as workflow artifacts; a v* tag also publishes a release.
+# Every push keeps them as workflow artifacts; a v* tag also publishes a release.
 name: Build
 
 on:
   push:
-    branches: [main]
-    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:

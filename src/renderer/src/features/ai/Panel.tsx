@@ -10,6 +10,7 @@ import { Answer } from './Answer'
 import { ModelPicker } from './ModelPicker'
 import type { Style } from './prompt'
 import { ask, cancel, clearChat, destination, staysHere, summarize, type Scope } from './run'
+import { PlanCard } from './PlanCard'
 import { useSelection } from './selection'
 import { changeSettings, chatOf, loadSettings, modelInfo, openSettings, report, useAi, useChat } from './store'
 import { usePanelTab } from './tab'
@@ -32,6 +33,13 @@ function useSeesImages(): boolean {
   useAi((s) => s.models)
   const info = settings && modelInfo(settings)
   return !info || !!info.vision
+}
+
+// True only when the model in use is known to call tools.
+function useActs(): boolean {
+  const settings = useAi((s) => s.settings)
+  useAi((s) => s.models)
+  return !!(settings && modelInfo(settings)?.agent)
 }
 
 function Summarize({ session, ready }: { session: Session; ready: boolean }) {
@@ -119,6 +127,8 @@ function Ask({ session, ready }: { session: Session; ready: boolean }) {
   const [question, setQuestion] = useState('')
   const [image, setImage] = useState(false)
   const end = useRef<HTMLDivElement>(null)
+  const acts = useActs()
+  const agent = useAi((s) => s.agent) && acts
   const last = turns.at(-1)?.text
   // Braces: scrollIntoView gives back a promise, which React would call as a cleanup.
   useEffect(() => {
@@ -130,7 +140,7 @@ function Ask({ session, ready }: { session: Session; ready: boolean }) {
     if (!asked || !ready || busy) return
     setQuestion('')
     const before = turns.length
-    void ask(session, asked, image && sees)
+    void ask(session, asked, image && sees, agent)
       // Taken back, as when the notice is declined: the words return to the box.
       .then(() => chatOf(session.id).turns.length === before && setQuestion((now) => now || asked))
       .catch(report)
@@ -144,16 +154,24 @@ function Ask({ session, ready }: { session: Session; ready: boolean }) {
             {turn.text}
           </p>
         ) : (
-          (turn.text || turn.error || turn.thinking) && <Answer key={i} turn={turn} session={session} />
+          (turn.text || turn.error || turn.thinking) && (
+            <div key={i} className={styles.stack}>
+              <Answer turn={turn} session={session} />
+              {turn.plan && <PlanCard session={session} at={i} plan={turn.plan} />}
+            </div>
+          )
         )
       )}
       <div ref={end} className={styles.end} />
       <div className={styles.composer}>
         {busy !== 'summary' && <Working session={session} />}
+        {acts && (
+          <Toggle label="Agent: let it change this PDF" checked={agent} disabled={!!busy} onChange={(on) => useAi.setState({ agent: on })} />
+        )}
         <textarea
           className={styles.input}
           aria-label="Question"
-          placeholder="Ask a question"
+          placeholder={agent ? 'Say what to change' : 'Ask a question'}
           rows={3}
           value={question}
           maxLength={4000}
@@ -171,7 +189,7 @@ function Ask({ session, ready }: { session: Session; ready: boolean }) {
           onChange={setImage}
         />
         <div className={styles.row}>
-          <Button label="Ask" variant="primary" disabled={!ready || !!busy || !question.trim()} onClick={go} />
+          <Button label={agent ? 'Plan changes' : 'Ask'} variant="primary" disabled={!ready || !!busy || !question.trim()} onClick={go} />
           {turns.length > 0 && !busy && (
             <IconButton label="Clear conversation" icon={<Trash2 />} onClick={() => clearChat(session.id)} />
           )}

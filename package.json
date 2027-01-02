@@ -1,7 +1,7 @@
 {
   "name": "pdf-studio",
   "productName": "PDF Studio",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "An all-in-one Windows PDF toolkit",
   "author": "Ishan Chakraborty",
   "private": true,

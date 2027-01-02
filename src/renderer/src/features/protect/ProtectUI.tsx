@@ -1,10 +1,10 @@
 // The Protect task: its toolbar, panel and what it draws over pages.
-import { BadgeCheck, FileKey, Info, KeyRound, LockOpen, ScanSearch, SquareDashed, TextSelect, Trash2, X } from 'lucide-react'
+import { BadgeCheck, Droplets, FileKey, Grid3x3, Info, KeyRound, LockOpen, PaintBucket, ScanSearch, Square, SquareDashed, TextSelect, Trash2, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { runBusy } from '../../app/busy'
 import { confirm } from '../../app/confirm'
 import type { Session } from '../../doc/session'
-import { Button, Checkbox, ColorPicker, IconButton, RadioGroup, TextInput, toast } from '../../ui'
+import { Button, Checkbox, ColorPicker, IconButton, RadioGroup, Select, TextInput, toast } from '../../ui'
 import type { PageOverlayProps } from '../overlay'
 import { Toolbar, ToolGroup } from '../Toolbar'
 import { applyMarks, findSensitive } from './apply'
@@ -12,11 +12,20 @@ import { DragSurface } from './drag'
 import styles from './protect.module.css'
 import { addMarks, adopt, keyOf, selections, useDialog, useProtect, type MarkKind, type SecurityDialog } from './store'
 
-const KINDS: { value: MarkKind; label: string }[] = [
-  { value: 'redact', label: 'Black out' },
-  { value: 'mask', label: 'Mask with colour' },
-  { value: 'blur', label: 'Blur' }
+const KINDS: { value: MarkKind; label: string; tool: string; Icon: typeof KeyRound }[] = [
+  { value: 'redact', label: 'Black out', tool: 'Black out tool', Icon: Square },
+  { value: 'mask', label: 'Mask with colour', tool: 'Mask tool', Icon: PaintBucket },
+  { value: 'blur', label: 'Blur', tool: 'Blur tool', Icon: Droplets },
+  { value: 'pixelate', label: 'Pixelate', tool: 'Pixelate tool', Icon: Grid3x3 }
 ]
+
+const PRESETS = ['', 'REDACTED', 'CONFIDENTIAL', 'PRIVATE', 'HIDDEN']
+
+// The style of the marks already made, changed to the one now chosen.
+function restyle(): void {
+  const { kind, color, label, strength, pattern, marks } = useProtect.getState()
+  useProtect.setState({ marks: marks.map((m) => ({ ...m, kind, color, label, strength, pattern })) })
+}
 
 const SWATCHES = ['#1F2937', '#FFFFFF', '#C2412D', '#0F766E', '#FACC15']
 
@@ -89,9 +98,21 @@ async function apply(session: Session): Promise<void> {
 
 export function ProtectToolbar({ session }: { session: Session }) {
   const drawing = useProtect((s) => s.drawing)
+  const kind = useProtect((s) => s.kind)
   const count = useProtect((s) => (s.key === keyOf(session) ? s.marks.length : 0))
   return (
     <Toolbar label="Protect">
+      <ToolGroup label="Style">
+        {KINDS.map(({ value, tool, Icon }) => (
+          <IconButton
+            key={value}
+            label={tool}
+            icon={<Icon />}
+            pressed={kind === value}
+            onClick={() => useProtect.setState({ kind: value, drawing: true })}
+          />
+        ))}
+      </ToolGroup>
       <ToolGroup label="Mark">
         <IconButton label="Mark an area" icon={<SquareDashed />} pressed={drawing} onClick={() => useProtect.setState({ drawing: !drawing })} />
         <IconButton
@@ -113,7 +134,7 @@ export function ProtectToolbar({ session }: { session: Session }) {
 }
 
 export function ProtectPanel({ session }: { session: Session }) {
-  const { marks, suggestions, kind, color, label, others } = useProtect()
+  const { marks, suggestions, kind, color, label, strength, pattern, others } = useProtect()
   const key = keyOf(session)
   useEffect(() => adopt(key), [key])
   const chosen = suggestions?.filter((s) => s.chosen).length ?? 0
@@ -121,11 +142,44 @@ export function ProtectPanel({ session }: { session: Session }) {
     <>
       <section className={styles.section} aria-label="Hide content">
         <h2 className={styles.heading}>Hide content</h2>
-        <RadioGroup label="Style of new marks" value={kind} onChange={(v) => useProtect.setState({ kind: v as MarkKind })} options={KINDS} />
+        <RadioGroup label="Style of new marks" value={kind} onChange={(v) => useProtect.setState({ kind: v as MarkKind })} options={KINDS.map(({ value, label }) => ({ value, label }))} />
         {kind === 'mask' && (
           <>
             <ColorPicker label="Colour" value={color} onChange={(c) => useProtect.setState({ color: c })} swatches={SWATCHES} />
+            <Select
+              label="Pattern"
+              value={pattern}
+              options={[
+                { value: 'solid', label: 'Solid' },
+                { value: 'stripes', label: 'Stripes' }
+              ]}
+              onChange={(v) => useProtect.setState({ pattern: v as 'solid' | 'stripes' })}
+            />
             <TextInput label="Label (optional)" value={label} onChange={(v) => useProtect.setState({ label: v })} />
+            <div className={styles.chips} role="group" aria-label="Label presets">
+              {PRESETS.map((preset) => (
+                <button key={preset} type="button" className={styles.chip} aria-pressed={label === preset} onClick={() => useProtect.setState({ label: preset })}>
+                  {preset || 'No label'}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {(kind === 'blur' || kind === 'pixelate') && (
+          <>
+            <Select
+              label="Strength"
+              value={strength}
+              options={[
+                { value: 'light', label: 'Light' },
+                { value: 'medium', label: 'Medium' },
+                { value: 'strong', label: 'Strong' }
+              ]}
+              onChange={(v) => useProtect.setState({ strength: v as 'light' | 'medium' | 'strong' })}
+            />
+            <p className={styles.hint}>
+              Made from what is there, so a short value might still be guessed. For secrets, use Black out.
+            </p>
           </>
         )}
         <p className={styles.hint}>Drag over the page to mark an area, or select text and choose “Mark selected text”.</p>
@@ -176,6 +230,7 @@ export function ProtectPanel({ session }: { session: Session }) {
               </li>
             ))}
           </ul>
+          <Button label="Use this style for all marks" variant="ghost" onClick={restyle} />
           <Checkbox label="Also every other copy" checked={others} onChange={(v) => useProtect.setState({ others: v })} />
           <div className={styles.row}>
             <Button label="Apply" variant="primary" onClick={() => void apply(session)} />
@@ -215,9 +270,10 @@ export function ProtectOverlay({ session, page, toPdfRect, toViewRect, selection
             <div
               key={m.id}
               data-mark={m.kind}
-              className={`${styles.box} ${styles[m.kind]}`}
+              data-strength={m.strength}
+              className={`${styles.box} ${styles[m.kind]} ${m.pattern === 'stripes' && m.kind === 'mask' ? styles.stripes : ''}`}
               // The mask's colour is the user's data, not theme.
-              style={{ ...toViewRect(m.rect), ...(m.kind === 'mask' && { background: m.color }) }}
+              style={{ ...toViewRect(m.rect), ...(m.kind === 'mask' && { backgroundColor: m.color }) }}
             >
               {m.kind === 'mask' && m.label && <span className={styles.tag}>{m.label}</span>}
             </div>

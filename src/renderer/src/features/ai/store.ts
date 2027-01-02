@@ -10,9 +10,18 @@ import {
   type ProviderId
 } from '../../../../shared/features/ai'
 import { toast } from '../../ui/Toast'
+import type { Plan } from './agent'
+import type { Done } from './agentRun'
 import type { Masker } from './mask'
 
-export type Turn = { role: 'user' | 'assistant'; text: string; thinking?: string; error?: string }
+// Changes proposed in Agent mode, and what became of them.
+export type Proposal = Plan & {
+  revision: number
+  state: 'offered' | 'doing' | 'done' | 'dropped'
+  done?: Done[]
+}
+
+export type Turn = { role: 'user' | 'assistant'; text: string; thinking?: string; error?: string; plan?: Proposal }
 
 type Listed = { list: ModelInfo[]; loading: boolean; error?: string }
 
@@ -35,11 +44,13 @@ export const useAi = create<{
   settings?: AiSettingsView
   models: Partial<Record<ProviderId, Listed>>
   // What the model list is narrowed to.
-  filters: ('free' | 'reasoning' | 'vision' | 'ocr')[]
+  filters: ('free' | 'reasoning' | 'vision' | 'ocr' | 'agent')[]
+  // Ask may propose changes to the document.
+  agent: boolean
   showAll: boolean
   chats: Record<string, Chat>
   settingsOpen: boolean
-}>(() => ({ models: {}, filters: [], showAll: false, chats: {}, settingsOpen: false }))
+}>(() => ({ models: {}, filters: [], agent: false, showAll: false, chats: {}, settingsOpen: false }))
 
 export const chatOf = (id: string): Chat => useAi.getState().chats[id] ?? EMPTY
 export const useChat = (id: string): Chat => useAi((s) => s.chats[id] ?? EMPTY)

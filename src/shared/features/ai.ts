@@ -49,6 +49,8 @@ export type ModelInfo = {
   reasoning?: boolean
   vision?: boolean
   ocr?: boolean
+  // Can plan changes to the document in Agent mode: it calls tools.
+  agent?: boolean
   // Runs on a server, though it is reached through a local program.
   cloud?: boolean
   // Did not answer when last checked.

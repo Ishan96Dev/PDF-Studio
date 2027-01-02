@@ -1,10 +1,12 @@
 // What the Protect and Edit tasks are in the middle of. Nothing here is saved.
 import { create } from 'zustand'
 import type { PdfRect } from '../overlay'
+import type { Strength } from './coarsen'
 import type { Family } from './editops'
 import type { TextLine } from './pagetext'
 
-export type MarkKind = 'redact' | 'mask' | 'blur'
+export type MarkKind = 'redact' | 'mask' | 'blur' | 'pixelate'
+export type Pattern = 'solid' | 'stripes'
 
 export type Mark = {
   id: number
@@ -13,6 +15,10 @@ export type Mark = {
   kind: MarkKind
   color: string
   label: string
+  // For blur and pixelate.
+  strength?: Strength
+  // For a mask.
+  pattern?: Pattern
   // The words under it, if they are already known.
   text?: string
 }
@@ -30,6 +36,8 @@ type Protect = {
   kind: MarkKind
   color: string
   label: string
+  strength: Strength
+  pattern: Pattern
   // Dragging marks an area; otherwise text can be selected.
   drawing: boolean
   others: boolean
@@ -42,6 +50,8 @@ export const useProtect = create<Protect>(() => ({
   kind: 'redact',
   color: '#1F2937',
   label: '',
+  strength: 'medium',
+  pattern: 'solid',
   drawing: true,
   others: true
 }))
@@ -54,9 +64,9 @@ export function adopt(key: string): void {
 }
 
 export function addMarks(page: number, rects: PdfRect[], text?: string): void {
-  const { kind, color, label } = useProtect.getState()
+  const { kind, color, label, strength, pattern } = useProtect.getState()
   useProtect.setState(({ marks }) => ({
-    marks: [...marks, ...rects.map((rect) => ({ id: nextId(), page, rect, kind, color, label, text }))]
+    marks: [...marks, ...rects.map((rect) => ({ id: nextId(), page, rect, kind, color, label, strength, pattern, text }))]
   }))
 }
 

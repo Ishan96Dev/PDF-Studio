@@ -9,8 +9,11 @@ import {
 } from '../../../../shared/features/ai'
 import { confirm } from '../../app/confirm'
 import type { Session } from '../../doc/session'
+import { useSessions } from '../../doc/session'
 import { readPages } from '../../read/text'
 import { detectSensitive } from '../protect/detect'
+import { AGENT_SYSTEM, describe, proseOf, readPlan } from './agent'
+import { runPlan } from './agentRun'
 import { createMasker, type Masker } from './mask'
 import { pageImages } from './images'
 import {
@@ -26,7 +29,7 @@ import {
   type Page,
   type Style
 } from './prompt'
-import { changeSettings, chatOf, loadModels, loadSettings, modelInfo, patchChat, useAi, type Turn } from './store'
+import { changeSettings, chatOf, loadModels, loadSettings, modelInfo, patchChat, useAi, type Proposal, type Turn } from './store'
 
 export type Scope = { kind: 'file' } | { kind: 'pages'; pages: number[] } | { kind: 'selection'; page: number; text: string }
 
@@ -321,18 +324,24 @@ export function summarize(session: Session, scope: Scope, style: Style, withImag
 
 // Only exchanges that got an answer go back to the model.
 function historyOf(turns: Turn[]): AiMessage[] {
-  const history: AiMessage[] = []
+  const history: Turn[] = []
   for (let i = 0; i + 1 < turns.length; i += 2) {
     if (turns[i + 1].text) history.push(turns[i], turns[i + 1])
   }
-  return history.slice(-20).map(({ role, text }) => ({ role, text }))
+  return history.slice(-20).map(({ role, text, plan }) => ({
+    role,
+    // What was proposed, and whether it was done, is part of the conversation.
+    text: plan ? `${text}\n\nProposed: ${plan.actions.map(describe).join('; ')}. It was ${plan.state === 'done' ? 'done' : 'not done'}.` : text
+  }))
 }
 
-export function ask(session: Session, question: string, withImage: boolean): Promise<void> {
+export function ask(session: Session, question: string, withImage: boolean, agent = false): Promise<void> {
   const { id, page } = session
   const before = chatOf(id).turns
   const imagePages = withImage ? [page] : []
   let text = ''
+  let reply = ''
+  let last: Turn | undefined
   const set = (answer: Turn): void => {
     if (useAi.getState().chats[id]) patchChat(id, { turns: [...before, { role: 'user', text: question }, answer] })
   }
@@ -360,12 +369,20 @@ export function ask(session: Session, question: string, withImage: boolean): Pro
         askMessages(picked, safe.history, safe.question),
         signal,
         (answer, thinking) => {
+          reply = answer
           const next = turn(masker, answer, thinking)
+          if (agent) next.text = proseOf(next.text)
           text = next.text
+          last = next
           set(next)
         },
-        images
+        images,
+        agent ? AGENT_SYSTEM : SYSTEM
       )
+      const plan = agent ? readPlan(stripThinking(reply), session.doc.numPages, (value) => restore(masker, value)) : null
+      if (plan && last) {
+        set({ ...last, text: text || 'Here is what I would change.', plan: { ...plan, revision: session.revision, state: 'offered' } })
+      }
       // Which pages were sent stays; that it was waiting does not.
       patchChat(id, { note })
     },
@@ -377,6 +394,36 @@ export function ask(session: Session, question: string, withImage: boolean): Pro
       else if (!text) patchChat(id, { turns: before })
     }
   )
+}
+
+const patchPlan = (id: string, at: number, changes: Partial<Proposal>): void => {
+  if (!useAi.getState().chats[id]) return
+  patchChat(id, { turns: chatOf(id).turns.map((t, i) => (i === at && t.plan ? { ...t, plan: { ...t.plan, ...changes } } : t)) })
+}
+
+export const dropPlan = (id: string, at: number): void => patchPlan(id, at, { state: 'dropped' })
+
+// The user said yes to the changes proposed in turn `at`.
+export async function applyPlan(id: string, at: number): Promise<void> {
+  const plan = chatOf(id).turns[at]?.plan
+  const session = useSessions.getState().sessions.find((s) => s.id === id)
+  if (!plan || !session || plan.state !== 'offered' || chatOf(id).busy) return
+  if (session.revision !== plan.revision) {
+    throw new Error('The document has changed since this was proposed. Ask again.')
+  }
+  const stop = new AbortController()
+  patchChat(id, { busy: 'ask', stop, note: 'Making the changes' })
+  patchPlan(id, at, { state: 'doing' })
+  try {
+    const done = await runPlan(id, plan.actions, { signal: stop.signal })
+    patchPlan(id, at, { state: 'done', done })
+  } catch (error) {
+    // Cancelled part way: what was done can be undone, and the rest was not.
+    patchPlan(id, at, { state: 'dropped' })
+    if (!stop.signal.aborted) throw error
+  } finally {
+    if (useAi.getState().chats[id]) patchChat(id, { busy: undefined, stop: undefined, note: undefined })
+  }
 }
 
 export const cancel = (id: string): void => chatOf(id).stop?.abort()

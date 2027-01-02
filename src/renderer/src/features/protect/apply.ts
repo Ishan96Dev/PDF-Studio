@@ -9,6 +9,7 @@ import { runOp, runTask, type RunOptions } from '../../edit/client'
 import type { Snapshot } from '../../edit/types'
 import { createOcr, type Ocr } from '../../ocr'
 import type { PdfRect } from '../overlay'
+import { cellSize, coarsen } from './coarsen'
 import { detectSensitive } from './detect'
 import type { ReplaceLineOp } from './editops'
 import { intersects, occurrences, pageText, rangeRects, telling, textUnder, type TextItem } from './pagetext'
@@ -93,30 +94,6 @@ export async function findSensitive(doc: PDFDocumentProxy, { signal, progress }:
   return found
 }
 
-// A soft smear that looks like blurred writing. Made up: nothing of the page is
-// in it.
-function smear(context: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-  context.save()
-  context.beginPath()
-  context.rect(x, y, w, h)
-  context.clip()
-  context.fillStyle = '#d9d9d9'
-  context.fillRect(x, y, w, h)
-  context.filter = `blur(${Math.max(2, h / 8)}px)`
-  context.fillStyle = '#555555'
-  const random = crypto.getRandomValues(new Uint8Array(512))
-  let i = 0
-  const next = (): number => random[i++ % 512]
-  for (let at = x + 2; at < x + w; ) {
-    const wide = h * (0.15 + next() / 640)
-    const tall = h * (0.25 + next() / 640)
-    context.globalAlpha = 0.35 + next() / 640
-    context.fillRect(at, y + (h - tall) / 2, wide, tall)
-    at += wide + h * (0.05 + next() / 1600)
-  }
-  context.restore()
-}
-
 type Box = { x: number; y: number; w: number; h: number }
 
 const onCanvas = (viewport: PageViewport, { x, y, w, h }: PdfRect): Box => {
@@ -130,21 +107,70 @@ const onCanvas = (viewport: PageViewport, { x, y, w, h }: PdfRect): Box => {
   }
 }
 
-function fill(context: CanvasRenderingContext2D, mark: Mark, { x, y, w, h }: Box): void {
+function fill(context: CanvasRenderingContext2D, mark: Mark, box: Box, scale: number): void {
+  const { x, y, w, h } = box
+  if (mark.kind === 'blur' || mark.kind === 'pixelate') return soften(context, mark, box, scale)
   context.fillStyle = mark.kind === 'mask' ? mark.color : '#000000'
   context.fillRect(x, y, w, h)
-  if (mark.kind === 'blur') smear(context, x, y, w, h)
-  if (mark.kind !== 'mask' || !mark.label) return
+  if (mark.kind !== 'mask') return
   const n = parseInt(mark.color.slice(1), 16)
   const light = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150
-  context.fillStyle = light ? '#000000' : '#FFFFFF'
+  if (mark.pattern === 'stripes') {
+    context.save()
+    context.beginPath()
+    context.rect(x, y, w, h)
+    context.clip()
+    context.strokeStyle = light ? 'rgba(0, 0, 0, 0.35)' : 'rgba(255, 255, 255, 0.35)'
+    context.lineWidth = 4 * scale
+    for (let at = x - h; at < x + w; at += 10 * scale) {
+      context.beginPath()
+      context.moveTo(at, y + h)
+      context.lineTo(at + h, y)
+      context.stroke()
+    }
+    context.restore()
+  }
+  if (!mark.label) return
   let size = h * 0.7
   context.font = `${size}px "Segoe UI", sans-serif`
   const width = context.measureText(mark.label).width
   if (width > w * 0.92) context.font = `${(size *= (w * 0.92) / width)}px "Segoe UI", sans-serif`
   context.textAlign = 'center'
   context.textBaseline = 'middle'
+  // A plate behind the words, so that stripes don't run through them.
+  if (mark.pattern === 'stripes') {
+    const wide = Math.min(w, context.measureText(mark.label).width + size / 2)
+    context.fillStyle = mark.color
+    context.fillRect(x + (w - wide) / 2, y + (h - size) / 2, wide, size)
+  }
+  context.fillStyle = light ? '#000000' : '#FFFFFF'
   context.fillText(mark.label, x + w / 2, y + h / 2)
+}
+
+// Blur and pixelate are made of what is there, averaged too coarsely to read.
+function soften(context: CanvasRenderingContext2D, mark: Mark, { x, y, w, h }: Box, scale: number): void {
+  const left = Math.max(0, x)
+  const top = Math.max(0, y)
+  const width = Math.min(context.canvas.width, x + w) - left
+  const height = Math.min(context.canvas.height, y + h) - top
+  if (width <= 0 || height <= 0) return
+  const cell = cellSize(height, scale, mark.strength ?? 'medium')
+  const pixels = context.getImageData(left, top, width, height)
+  coarsen(pixels.data, width, height, cell)
+  context.putImageData(pixels, left, top)
+  if (mark.kind !== 'blur') return
+  // The coarse cells, smoothed into one another, drawn only inside the box.
+  const copy = document.createElement('canvas')
+  copy.width = width
+  copy.height = height
+  copy.getContext('2d')!.putImageData(pixels, 0, 0)
+  context.save()
+  context.beginPath()
+  context.rect(left, top, width, height)
+  context.clip()
+  context.filter = `blur(${Math.max(2, cell / 2)}px)`
+  context.drawImage(copy, left, top)
+  context.restore()
 }
 
 const jpeg = async (canvas: HTMLCanvasElement): Promise<Uint8Array> => {
@@ -219,9 +245,11 @@ export async function applyMarks(session: Session, given: Mark[], others: boolea
       if (!own.length && !annotated) continue
       const { canvas, viewport } = await draw(page)
       const context = canvas.getContext('2d')!
-      const boxes = own.map((mark) => {
+      // Softened first: a solid mark that overlaps one stays solid.
+      const soft = (m: Mark): number => (m.kind === 'blur' || m.kind === 'pixelate' ? 0 : 1)
+      const boxes = [...own].sort((a, b) => soft(a) - soft(b)).map((mark) => {
         const box = onCanvas(viewport, mark.rect)
-        fill(context, mark, box)
+        fill(context, mark, box, viewport.scale)
         return box
       })
       const words: Word[] = (await recognise(await ocr.get(), canvas))

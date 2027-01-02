@@ -172,3 +172,20 @@
 .end {
   scroll-margin-bottom: calc(var(--list-height) * 0.75);
 }
+
+/* Changes proposed in Agent mode. */
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+}
+
+.planList {
+  margin: 0;
+  padding-left: var(--s5);
+  overflow-wrap: anywhere;
+}

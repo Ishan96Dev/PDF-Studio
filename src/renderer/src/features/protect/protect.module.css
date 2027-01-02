@@ -213,8 +213,37 @@
 
 .blur {
   border: var(--focus-width) solid var(--danger);
-  background: color-mix(in srgb, var(--paper-ink) 25%, transparent);
+  background: color-mix(in srgb, var(--paper) 10%, transparent);
+  backdrop-filter: blur(var(--s2));
+}
+
+.blur[data-strength='light'] {
   backdrop-filter: blur(var(--s1));
+}
+
+.blur[data-strength='strong'] {
+  backdrop-filter: blur(var(--s4));
+}
+
+/* A grid over a softened page stands for the cells to come. */
+.pixelate {
+  border: var(--focus-width) solid var(--danger);
+  background-image: repeating-conic-gradient(color-mix(in srgb, var(--paper-ink) 22%, transparent) 0 25%, transparent 0 50%);
+  background-size: var(--s3) var(--s3);
+  backdrop-filter: blur(var(--s1));
+}
+
+.pixelate[data-strength='strong'] {
+  background-size: var(--s5) var(--s5);
+  backdrop-filter: blur(var(--s2));
+}
+
+.stripes {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--paper) 35%, transparent) 0 var(--s1),
+    transparent var(--s1) var(--s3)
+  );
 }
 
 .suggested {
@@ -247,4 +276,27 @@
     background: Highlight;
     forced-color-adjust: none;
   }
+}
+
+/* Ready-made words for a mask. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.chip {
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }

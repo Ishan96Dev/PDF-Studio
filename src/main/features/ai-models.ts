@@ -62,6 +62,7 @@ function openrouter(m: Raw): ModelInfo | null {
   return model(m.id, {
     price,
     reasoning,
+    agent: !!m.supported_parameters?.includes('tools'),
     vision: !!m.architecture?.input_modalities?.includes('image'),
     efforts: reasoning ? WITH_OFF : undefined
   })
@@ -75,6 +76,7 @@ function google(m: Raw): ModelInfo | null {
   return model(id, {
     price: GEMINI_FREE.test(id) ? 'free-tier' : GEMINI_PAID.test(id) ? 'paid' : undefined,
     reasoning,
+    agent: /^gemini/.test(id),
     // Every Gemini and Gemma 4 chat model reads images.
     vision: /^(gemini|gemma-4)/.test(id),
     // 2.5 takes a budget, which can be nought; later ones take a level.
@@ -88,6 +90,7 @@ function anthropic(m: Raw): ModelInfo | null {
   const reasoning = !!can?.thinking?.types?.adaptive?.supported
   return model(m.id, {
     price: 'paid',
+    agent: /^claude/.test(m.id),
     reasoning: reasoning || !!can?.thinking?.supported,
     vision: !!can?.image_input?.supported,
     efforts: reasoning && can?.effort?.supported ? LEVELS : undefined
@@ -101,6 +104,7 @@ function openai(m: Raw): ModelInfo | null {
   return model(m.id, {
     price: 'paid',
     reasoning,
+    agent: /^(o[34]|gpt-(4|[5-9]|\d\d))/.test(m.id) && !/instruct/.test(m.id),
     vision: /^(o[34]|gpt-(4o|4\.1|[5-9]|\d\d))/.test(m.id) && !/o3-mini/.test(m.id),
     efforts: reasoning ? LEVELS : undefined
   })
@@ -109,7 +113,8 @@ function openai(m: Raw): ModelInfo | null {
 function nvidia(m: Raw): ModelInfo | null {
   if (!named(m.id) || NOT_CHAT.nvidia.test(m.id)) return null
   const known = NVIDIA_FREE[m.id]
-  if (known) return model(m.id, { price: 'free-endpoint', ...known })
+  // All of these follow a list of actions but the smallest.
+  if (known) return model(m.id, { price: 'free-endpoint', agent: !/bolt/.test(m.id), ...known })
   return model(m.id, { vision: m.model_type === 'vlm', reasoning: m.supports_thinking === true })
 }
 
@@ -124,6 +129,7 @@ function ollama(m: Raw): ModelInfo | null {
     price: cloud ? undefined : 'local',
     cloud,
     reasoning,
+    agent: !!can?.includes('tools'),
     vision: !!can?.includes('vision'),
     efforts: reasoning ? WITH_OFF : undefined
   })
@@ -139,12 +145,15 @@ function lmstudio(m: Raw): ModelInfo | null {
   // and does not mark them.
   return model(id, {
     reasoning: !!m.capabilities?.reasoning,
+    agent: !!m.capabilities?.trained_for_tool_use,
     vision: m.type === 'vlm' || !!m.capabilities?.vision,
     efforts: efforts.length ? [...efforts] : undefined
   })
 }
 
-const plain = (m: Raw): ModelInfo | null => (named(m.id) ? model(m.id, {}) : null)
+// A custom server may say which models call tools, as OpenRouter does.
+const plain = (m: Raw): ModelInfo | null =>
+  named(m.id) ? model(m.id, { agent: !!m.supported_parameters?.includes?.('tools') }) : null
 
 const READ: Record<ProviderId, (m: Raw) => ModelInfo | null> = {
   nvidia,

@@ -404,7 +404,9 @@ test('blur and marked text are gone from the saved bytes; a password goes on and
   await open(await report(dir))
   await task('Protect')
   await fitPage()
-  await options().getByRole('radio', { name: 'Blur' }).click()
+  await button(toolbar('Protect'), 'Blur tool').click()
+  await expect(options().getByRole('radio', { name: 'Blur' })).toBeChecked()
+  await expect(options().getByText('For secrets, use Black out.', { exact: false })).toBeVisible()
   await button(toolbar('Protect'), 'Mark an area').click() // off, so text can be selected
   await selectWords('maya.stone')
   await button(toolbar('Protect'), 'Mark selected text').click()

@@ -19,13 +19,14 @@ import { Tags } from './Tags'
 import { changeSettings, loadModels, report, useAi } from './store'
 import { useDraft } from './useDraft'
 
-type Filter = 'free' | 'reasoning' | 'vision' | 'ocr'
+type Filter = 'free' | 'reasoning' | 'vision' | 'ocr' | 'agent'
 
 const FILTERS: [Filter, string, (model: ModelInfo) => boolean][] = [
   ['free', 'Free', (m) => m.price === 'free-endpoint' || m.price === 'free-tier' || m.price === 'local'],
   ['reasoning', 'Reasoning', (m) => !!m.reasoning],
   ['vision', 'Vision', (m) => !!m.vision],
-  ['ocr', 'OCR', (m) => !!m.ocr]
+  ['ocr', 'OCR', (m) => !!m.ocr],
+  ['agent', 'Agent', (m) => !!m.agent]
 ]
 
 // NVIDIA's list is cut to its free endpoints until all are asked for.

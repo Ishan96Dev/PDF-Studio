@@ -16,6 +16,7 @@ export function tagsOf(model: ModelInfo): string[] {
     model.reasoning && 'Reasoning',
     model.vision && 'Vision',
     model.ocr && 'OCR',
+    model.agent && 'Agent',
     model.busy && 'Often busy'
   ].filter((tag): tag is string => !!tag)
 }
