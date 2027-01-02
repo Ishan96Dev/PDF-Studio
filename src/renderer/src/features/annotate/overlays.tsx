@@ -117,12 +117,13 @@ export function CommentOverlay(props: PageOverlayProps) {
       {shape && <Draw key={tool} shape={shape} onDone={done} />}
       {editing && (
         <TextEditor
+          sessionId={session.id}
           at={editing}
           page={props}
           note={tool === 'note'}
           size={textSize * scale}
           color={penColor}
-          onDone={(text) => void write(text).catch((error) => toast((error as Error).message, 'error'))}
+          onDone={(text) => write(text).catch((error) => toast((error as Error).message, 'error'))}
         />
       )}
     </div>
@@ -217,11 +218,12 @@ export function FillOverlay(props: PageOverlayProps) {
       })}
       {editing && (
         <TextEditor
+          sessionId={session.id}
           at={editing}
           page={props}
           size={textSize * scale}
           color={color}
-          onDone={(text) => void write(text).catch((error) => toast((error as Error).message, 'error'))}
+          onDone={(text) => write(text).catch((error) => toast((error as Error).message, 'error'))}
         />
       )}
     </div>

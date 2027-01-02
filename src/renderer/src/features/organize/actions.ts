@@ -2,7 +2,8 @@
 import { create } from 'zustand'
 import type { OpenedFile } from '../../../../shared/api'
 import { runBusy } from '../../app/busy'
-import { applyEdit, commitBytes } from '../../doc/edit'
+import { applyEdit, commitBytes, prepare } from '../../doc/edit'
+import { permit } from '../../doc/guard'
 import { useSessions, type Session } from '../../doc/session'
 import { runTask } from '../../edit/client'
 import type { EditOp } from '../../edit/types'
@@ -59,8 +60,23 @@ export async function edit(session: Session, label: string, op: EditOp): Promise
 
 type Output = { name: string; data: Uint8Array }
 
+// The document with everything typed into it, or undefined to stop here.
+async function ready(session: Session, options?: { marks?: boolean }): Promise<Session | undefined> {
+  if (!(await prepare(session.id, options))) return
+  return useSessions.getState().sessions.find((s) => s.id === session.id)
+}
+
 // One file is saved where the user says; several go into a folder they choose.
 export async function writeOut(outputs: Output[], beside?: string): Promise<void> {
+  try {
+    await write(outputs, beside)
+  } catch (error) {
+    console.error(error)
+    toast(error instanceof Error ? error.message : 'The file could not be saved.', 'error')
+  }
+}
+
+async function write(outputs: Output[], beside?: string): Promise<void> {
   let path: string | undefined
   if (outputs.length === 1) {
     path = (await window.studio.exportFile(outputs[0].name, outputs[0].data, beside || undefined)) ?? undefined
@@ -91,10 +107,12 @@ export async function writeOut(outputs: Output[], beside?: string): Promise<void
 
 // Turns the pages of a document into files and saves them.
 async function exportFrom(
-  session: Session,
+  asked: Session,
   label: string,
   make: (doc: Session['doc'], work: render.Work) => Promise<Output[]>
 ): Promise<void> {
+  const session = await ready(asked)
+  if (!session) return
   const outputs = await runBusy(label, (signal, progress) =>
     // A copy of the document of its own, so that closing the tab does not stop it.
     render.withDoc(session.bytes, session.password, (doc) => make(doc, { signal, progress }))
@@ -118,23 +136,27 @@ export const exportWord = (session: Session, pages: number[]) =>
     { name: `${stem(session.name)}.docx`, data: await render.toWord(doc, pages, work) }
   ])
 
-export async function extractPages(session: Session, pages: number[]): Promise<void> {
+export async function extractPages(asked: Session, pages: number[]): Promise<void> {
+  const session = await ready(asked)
+  if (!session) return
   const out = await runBusy('Extracting pages', (signal, progress) =>
     runTask<Uint8Array[]>(
       'organize.extract',
-      { bytes: session.bytes, password: session.password, groups: [pages] },
+      { bytes: session.bytes, password: session.password, owner: session.history.current.owner, groups: [pages] },
       { signal, progress }
     )
   )
   if (out) await writeOut([{ name: `${stem(session.name)}-pages.pdf`, data: out[0] }], session.path)
 }
 
-export async function splitDocument(session: Session, by: SplitBy): Promise<void> {
+export async function splitDocument(asked: Session, by: SplitBy): Promise<void> {
+  const session = await ready(asked)
+  if (!session) return
   const parts = await runBusy('Splitting', async (signal, progress) => {
     const bookmarks = 'bookmarks' in by ? await render.bookmarkStarts(session.doc) : undefined
     return runTask<{ bytes: Uint8Array }[]>(
       'organize.split',
-      { bytes: session.bytes, password: session.password, by, bookmarks },
+      { bytes: session.bytes, password: session.password, owner: session.history.current.owner, by, bookmarks },
       { signal, progress }
     )
   })
@@ -145,13 +167,23 @@ export async function splitDocument(session: Session, by: SplitBy): Promise<void
   )
 }
 
-export async function mergeFiles(inputs: Input[]): Promise<void> {
+// `open` is the input that is the document in front, taken as it now stands.
+export async function mergeFiles(given: Input[], open?: { sessionId: string; index: number }): Promise<void> {
+  let inputs = given
+  const front = open && useSessions.getState().sessions.find((s) => s.id === open.sessionId)
+  if (front && open.index >= 0) {
+    const session = await ready(front)
+    if (!session) return
+    const { bytes, password } = session
+    const owner = session.history.current.owner
+    inputs = given.map((input, i) => (i === open.index ? { ...input, bytes, password, owner } : input))
+  }
   const result = await runBusy('Merging', (signal, progress) =>
     runTask<Merged>('organize.merge', { inputs }, { signal, progress })
   )
   if (!result) return
   for (const { name, message } of result.failed) toast(`${name} was left out. ${message}`, 'error')
-  await useSessions.getState().openBytes('merged.pdf', result.bytes, result.password)
+  await useSessions.getState().openBytes('merged.pdf', result.bytes, result.password, result.owner)
   showTask('read')
   toast('Merged. Save it to keep it.', 'success')
 }
@@ -174,14 +206,24 @@ export async function picturesToPdf(
   toast('The PDF is ready. Save it to keep it.', 'success')
 }
 
-export async function compressDocument(session: Session, level: Level): Promise<void> {
+export async function compressDocument(asked: Session, level: Level): Promise<void> {
+  let session = await ready(asked, { marks: false })
+  if (!session) return
+  try {
+    // Asked before the work, which is made with what is then known.
+    await permit(session.id)
+  } catch {
+    return
+  }
+  session = useSessions.getState().sessions.find((s) => s.id === asked.id)!
+  const owner = session.history.current.owner
   const result = await runBusy('Compressing', async (signal, progress) => {
     const result = await runTask<Compressed>(
       'organize.compress',
-      { bytes: session.bytes, password: session.password, level },
+      { bytes: session.bytes, password: session.password, owner, level },
       { signal, progress }
     )
-    if (result.after < result.before) await commitBytes(session.id, result.bytes, session.password)
+    if (result.after < result.before) await commitBytes(session.id, result.bytes, session.password, { owner })
     return result
   })
   if (!result) return
@@ -196,18 +238,27 @@ export async function compressDocument(session: Session, level: Level): Promise<
   })
 }
 
-export async function makeGrey(session: Session): Promise<void> {
+export async function makeGrey(asked: Session): Promise<void> {
+  let session = await ready(asked, { marks: false })
+  if (!session) return
+  try {
+    await permit(session.id)
+  } catch {
+    return
+  }
+  session = useSessions.getState().sessions.find((s) => s.id === asked.id)!
+  const owner = session.history.current.owner
   const done = await runBusy('Removing colour', async (signal, progress) => {
     const sheets = await render.withDoc(session.bytes, session.password, (doc) =>
       render.greySheets(doc, { signal, progress })
     )
     const bytes = await runTask<Uint8Array>(
       'organize.fromPictures',
-      { sheets, like: session.bytes, password: session.password },
+      { sheets, like: session.bytes, password: session.password, owner },
       { signal }
     )
     signal.throwIfAborted()
-    await commitBytes(session.id, bytes, session.password)
+    await commitBytes(session.id, bytes, session.password, { owner })
     return true
   })
   if (done) toast('The pages are now grey. Save to keep it, or undo.', 'success')

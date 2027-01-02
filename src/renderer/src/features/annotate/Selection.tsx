@@ -23,7 +23,7 @@ export const NAMES: Record<string, string> = {
   Polygon: 'Area'
 }
 
-export const remove = (session: Session, item: { page: number; id: string }): Promise<void> => {
+export const remove = (session: Session, item: { page: number; id: string }): Promise<boolean> => {
   useAnnot.setState({ selected: null })
   return change(session, 'Deleting', { type: 'annotate.delete', targets: [{ page: item.page, id: item.id }] })
 }
@@ -40,7 +40,7 @@ export function Selection(props: PageOverlayProps) {
   const [drag, setDrag] = useState<Drag | null>(null)
 
   const select = (id: string): void => useAnnot.setState({ selected: { sessionId: session.id, page, id } })
-  const move = (id: string, rect: PdfRect): Promise<void> =>
+  const move = (id: string, rect: PdfRect): Promise<boolean> =>
     change(session, 'Moving', { type: 'annotate.move', page, id, rect })
 
   const begin = (event: PointerEvent<HTMLElement>, item: Found, resize: boolean): void => {

@@ -3,6 +3,9 @@
 import { confirm } from '../app/confirm'
 import { runOp, type RunOptions } from '../edit/client'
 import type { EditOp, Snapshot } from '../edit/types'
+import { outputChecks } from './checks'
+import { commitDrafts } from './drafts'
+import { permit } from './guard'
 import { useSessions, type Session } from './session'
 
 const queues = new Map<string, Promise<unknown>>()
@@ -26,16 +29,46 @@ const commit = (id: string, snapshot: Snapshot): Promise<void> =>
 // Runs an edit registered in a feature's ops.ts.
 export function applyEdit(id: string, op: EditOp, options: RunOptions = {}): Promise<void> {
   return inTurn(id, async () => {
-    const { bytes, password } = find(id)
-    const result = await runOp(bytes, op, password, options)
+    await permit(id, op.type)
+    options.signal?.throwIfAborted()
+    const { bytes, password, history } = find(id)
+    const result = await runOp(bytes, op, password, options, history.current.owner)
     options.signal?.throwIfAborted()
     await commit(id, result)
   })
 }
 
 // For bytes made elsewhere, such as a signature applied by the main process.
-export const commitBytes = (id: string, bytes: Uint8Array, password?: string): Promise<void> =>
-  inTurn(id, () => commit(id, { bytes, password }))
+export const commitBytes = (
+  id: string,
+  bytes: Uint8Array,
+  password?: string,
+  { owner, signing }: { owner?: string; signing?: boolean } = {}
+): Promise<void> =>
+  inTurn(id, async () => {
+    // Signing adds a signature of its own, so there is none to ask about after.
+    if (!signing) await permit(id)
+    await commit(id, { bytes, password, owner })
+    if (signing) {
+      const { agreed, update } = { agreed: find(id).agreed, update: useSessions.getState().update }
+      update(id, { agreed: { ...agreed, signature: false }, breaksSignature: false })
+    }
+  })
+
+// Resolves once the edits under way are done.
+const settled = (id: string): Promise<void> => inTurn(id, async () => {})
+
+// Makes a document ready to go out: what is being typed is written in, edits
+// under way are done, and what is still to be decided is asked. False if the
+// user, or a failed edit, says to stop. With `marks` false nothing is asked.
+export async function prepare(id: string, { marks = true }: { marks?: boolean } = {}): Promise<boolean> {
+  // Noted first: writing a draft in must not lose sight of them.
+  const asks = marks ? outputChecks.flatMap((check) => check(id) ?? []) : []
+  if (!(await commitDrafts(id))) return false
+  await settled(id)
+  for (const ask of asks) if (!(await ask())) return false
+  return true
+}
 
 function step(id: string, direction: 'undo' | 'redo'): Promise<void> {
   return inTurn(id, async () => {
@@ -58,20 +91,25 @@ async function writeAs(id: string): Promise<boolean> {
   const chosen = await window.studio.saveDocumentAs(name, snapshot.bytes, path || undefined)
   if (!chosen) return false
   useSessions.getState().saved(id, snapshot, chosen)
+  useSessions.getState().update(id, { breaksSignature: false })
   return true
 }
 
 // Resolves false if the user decided not to.
-export function saveAs(id: string): Promise<boolean> {
+export async function saveAs(id: string, options?: { marks?: boolean }): Promise<boolean> {
+  if (!(await prepare(id, options))) return false
   return inTurn(id, () => writeAs(id))
 }
 
-export function save(id: string): Promise<boolean> {
+export async function save(id: string, options?: { marks?: boolean }): Promise<boolean> {
+  if (!(await prepare(id, options))) return false
   return inTurn(id, async () => {
-    const { name, path, dirty, overwriteOk, history } = find(id)
+    const { name, path, dirty, overwriteOk, history, breaksSignature } = find(id)
     // A document that has never been a file.
     if (!path) return writeAs(id)
     if (!dirty) return true
+    // The signed file is left as it is unless the user picks it again.
+    if (breaksSignature) return writeAs(id)
     if (!overwriteOk) {
       const choice = await confirm({
         title: 'Replace the original file?',

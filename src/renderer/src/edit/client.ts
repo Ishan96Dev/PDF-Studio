@@ -3,7 +3,7 @@ import type { EditOp, Snapshot } from './types'
 import EditWorker from './worker?worker'
 
 export type Request =
-  | { kind: 'edit'; bytes: Uint8Array; op: EditOp; password?: string }
+  | { kind: 'edit'; bytes: Uint8Array; op: EditOp; password?: string; owner?: string }
   | { kind: 'task'; name: string; args: unknown }
 
 export type Reply =
@@ -35,8 +35,13 @@ function inWorker<Result>(request: Request, { signal, progress }: RunOptions): P
   })
 }
 
-export const runOp = (bytes: Uint8Array, op: EditOp, password?: string, options: RunOptions = {}): Promise<Snapshot> =>
-  inWorker({ kind: 'edit', bytes, op, password }, options)
+export const runOp = (
+  bytes: Uint8Array,
+  op: EditOp,
+  password?: string,
+  options: RunOptions = {},
+  owner?: string
+): Promise<Snapshot> => inWorker({ kind: 'edit', bytes, op, password, owner }, options)
 
 // A task registered in a feature's ops.ts.
 export const runTask = <Result>(name: string, args: unknown, options: RunOptions = {}): Promise<Result> =>

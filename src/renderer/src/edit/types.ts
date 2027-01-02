@@ -11,7 +11,12 @@ export type OpContext = {
 }
 
 // The new state of a document: its bytes and what opens them.
-export type Snapshot = { bytes: Uint8Array; password?: string }
+export type Snapshot = {
+  bytes: Uint8Array
+  password?: string
+  // The owner password, where it is known.
+  owner?: string
+}
 
 // Nothing: the document given was changed and is to be saved. A document: that
 // one is saved instead. A snapshot: used as it is (to set or remove a password).

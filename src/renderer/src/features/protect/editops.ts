@@ -223,13 +223,24 @@ export async function listLinks(args: { bytes: Uint8Array; password?: string; pa
   })
 }
 
+// Fit to stand inside a PDF string: nothing in it can end the string.
+function linkAddress(url: string): string {
+  let plain = url
+  try {
+    plain = decodeURI(url)
+  } catch {
+    // Badly encoded: taken as it is written.
+  }
+  return encodeURI(plain).replace(/\(/g, '%28').replace(/\)/g, '%29')
+}
+
 export function addLink(doc: PDFDocument, op: { page: number; rect: PdfRect; url?: string; toPage?: number }): void {
   const page = pageAt(doc, op.page)
   const { x, y, w, h } = op.rect
   let target: Record<string, unknown>
   if (op.url) {
     if (!/^(https?:\/\/|mailto:)[^\s]+$/i.test(op.url)) throw new Error('Use an address that starts http, https or mailto.')
-    target = { A: { S: 'URI', URI: PDFString.of(encodeURI(decodeURI(op.url))) } }
+    target = { A: { S: 'URI', URI: PDFString.of(linkAddress(op.url)) } }
   } else {
     const to = op.toPage ?? 0
     if (!Number.isInteger(to) || to < 1 || to > doc.getPageCount()) throw new Error('There is no such page.')

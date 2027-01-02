@@ -108,7 +108,10 @@ test('a protected file stays protected when edited and saved', async () => {
   await page.getByRole('textbox', { name: 'Password' }).fill(LOCKED_PASSWORD)
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-page="1"] canvas')).toBeVisible()
-  await turn()
+  // The owner password is not known, so the first edit asks.
+  const edited = turn()
+  await dialog('The owner password cannot be kept').getByRole('button', { name: 'Edit anyway' }).click()
+  await edited
   // The edited document is read with the password already given.
   await expect(page.getByRole('dialog', { name: 'Password required' })).toHaveCount(0)
   await page.keyboard.press('Control+s')

@@ -35,6 +35,29 @@ export function jpegOrientation(bytes: Uint8Array): number {
   return 1
 }
 
+// The same JPEG without its camera notes, the orientation among them.
+export function withoutExif(bytes: Uint8Array): Uint8Array {
+  const kept: Uint8Array[] = [bytes.subarray(0, 2)]
+  let at = 2
+  let dropped = false
+  while (at + 4 <= bytes.length && bytes[at] === 0xff && bytes[at + 1] !== 0xda) {
+    const end = at + 2 + ((bytes[at + 2] << 8) | bytes[at + 3])
+    const exif = bytes[at + 1] === 0xe1 && String.fromCharCode(...bytes.subarray(at + 4, at + 8)) === 'Exif'
+    if (exif) dropped = true
+    else kept.push(bytes.subarray(at, end))
+    at = end
+  }
+  if (!dropped) return bytes
+  kept.push(bytes.subarray(at))
+  const out = new Uint8Array(kept.reduce((sum, part) => sum + part.length, 0))
+  let offset = 0
+  for (const part of kept) {
+    out.set(part, offset)
+    offset += part.length
+  }
+  return out
+}
+
 export type PageChoice = 'fit' | 'a4' | 'letter'
 const SHEETS = { a4: [595.28, 841.89], letter: [612, 792] }
 

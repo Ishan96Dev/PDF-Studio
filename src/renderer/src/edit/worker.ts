@@ -23,7 +23,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
   try {
     const result =
       data.kind === 'edit'
-        ? await runEdit(data.bytes, data.op, data.password, progress)
+        ? await runEdit(data.bytes, data.op, data.password, progress, data.owner)
         : await runJob(data.name, data.args, progress)
     post({ kind: 'done', result }, buffersIn(result))
   } catch (error) {

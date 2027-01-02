@@ -2,8 +2,9 @@
 // drawing them, recognising text, and checking the result before it is taken.
 import type { PDFDocumentProxy, PDFPageProxy, PageViewport } from 'pdfjs-dist'
 import { commitBytes } from '../../doc/edit'
+import { permit } from '../../doc/guard'
 import { loadPdf } from '../../doc/pdfjs'
-import type { Session } from '../../doc/session'
+import { useSessions, type Session } from '../../doc/session'
 import { runOp, runTask, type RunOptions } from '../../edit/client'
 import type { Snapshot } from '../../edit/types'
 import { createOcr, type Ocr } from '../../ocr'
@@ -174,7 +175,9 @@ const contains = (a: PdfRect, b: PdfRect): boolean =>
 
 // Rebuilds the document with every mark made permanent, as one undo step.
 export async function applyMarks(session: Session, given: Mark[], others: boolean, { signal, progress }: RunOptions): Promise<void> {
-  const { doc, bytes, password } = session
+  await permit(session.id)
+  const { doc, bytes, password, history } = useSessions.getState().sessions.find((s) => s.id === session.id)!
+  const { owner } = history.current
   const ocr = recogniser()
   try {
     const marks = [...given]
@@ -246,10 +249,10 @@ export async function applyMarks(session: Session, given: Mark[], others: boolea
       progress?.(n, doc.numPages)
     }
 
-    const result = await runTask<Snapshot>('protect.redact', { bytes, password, pages, strings }, { signal })
+    const result = await runTask<Snapshot>('protect.redact', { bytes, password, owner, pages, strings }, { signal })
     await verify(result, strings)
     signal?.throwIfAborted()
-    await commitBytes(session.id, result.bytes, result.password)
+    await commitBytes(session.id, result.bytes, result.password, { owner: result.owner })
   } finally {
     await ocr.stop()
   }
@@ -257,7 +260,9 @@ export async function applyMarks(session: Session, given: Mark[], others: boolea
 
 // Changes a line of text, and takes the change only if the old words are gone.
 export async function applyLine(session: Session, op: ReplaceLineOp, options: RunOptions): Promise<void> {
-  const result = await runOp(session.bytes, { type: 'protect.replaceLine', ...op }, session.password, options)
+  await permit(session.id)
+  const { bytes, password, history } = useSessions.getState().sessions.find((s) => s.id === session.id)!
+  const result = await runOp(bytes, { type: 'protect.replaceLine', ...op }, password, options, history.current.owner)
   const doc = await loadPdf(result.bytes.slice(), async (retry) => (retry ? null : (result.password ?? null)))
   try {
     // All that may start on the old line's stretch now is the new text.
@@ -273,5 +278,5 @@ export async function applyLine(session: Session, op: ReplaceLineOp, options: Ru
     await doc.loadingTask.destroy()
   }
   options.signal?.throwIfAborted()
-  await commitBytes(session.id, result.bytes, result.password)
+  await commitBytes(session.id, result.bytes, result.password, { owner: result.owner })
 }

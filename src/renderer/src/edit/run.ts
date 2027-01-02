@@ -6,8 +6,10 @@ import { annotateOps } from '../features/annotate/ops'
 import { inspectOps } from '../features/inspect/ops'
 import { organizeOps } from '../features/organize/ops'
 import { protectOps } from '../features/protect/ops'
+import { prune } from '../features/organize/core/pages'
 import { coreOps } from './core'
 import { openPdf, readSecurity, savePdf } from './pdf'
+import { pagesOf, scrub } from './scrub'
 import type { EditOp, FeatureOps, OpContext, Snapshot } from './types'
 
 // One name, one handler: a clash is a mistake to be found at once.
@@ -31,17 +33,27 @@ export async function runEdit(
   bytes: Uint8Array,
   op: EditOp,
   password?: string,
-  progress: OpContext['progress'] = quiet
+  progress: OpContext['progress'] = quiet,
+  owner?: string
 ): Promise<Snapshot> {
   const handler = Object.hasOwn(edits, op.type) ? edits[op.type] : undefined
   if (!handler) throw new Error(`Unknown edit: ${op.type}`)
   const security = await readSecurity(bytes)
   const doc = await openPdf(bytes, password)
+  const before = pagesOf(doc)
   const result = await handler(doc, op, { password, progress })
   if (result && !(result instanceof PDFDocument)) return result
   const target = result || doc
   if (target.getPageCount() === 0) throw new Error('A PDF needs at least one page.')
-  return { bytes: await savePdf(target, security, password), password: security ? password : undefined }
+  // What the edit removed leaves the file, and nothing is left pointing at it.
+  await target.flush()
+  scrub(target, target === doc ? before : undefined)
+  prune(target)
+  return {
+    bytes: await savePdf(target, security, password, owner),
+    password: security ? password : undefined,
+    owner: security ? owner : undefined
+  }
 }
 
 export async function runJob(name: string, args: unknown, progress: OpContext['progress'] = quiet): Promise<unknown> {

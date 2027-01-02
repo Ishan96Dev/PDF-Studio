@@ -47,13 +47,17 @@ Windows 10 (1809 or later) and Windows 11, 64-bit. It has been tried on Windows 
 
 Pages and converting
 
-- Extract, split and merge drop bookmarks. A merged file takes the first protected input's password.
+- Extract, split and merge drop bookmarks, and links that led to pages left behind. Form fields are kept; in a merged file a clashing field name gets a number. Form scripts that calculate fields are not carried over.
+- A merged file takes the first protected input's password to open.
+- Deleting pages also removes links and bookmarks that pointed at them, and article threads.
 - Watermark text and page numbers are limited to Latin characters.
 - Compress leaves CMYK, indexed, 1-bit and colour-keyed pictures as they are.
 - PDF to Word keeps text, headings, simple tables and pictures. Complex layouts will differ.
 
 Editing, filling and measuring
 
+- Editing a signed file breaks its signature. The app asks first, and Save then offers a new file.
+- An owner password cannot be recovered from a file. If you opened it without that password, the first edit asks, and the old owner password stops working in the edited copy. Opened with the owner password of an AES-256 file, the separate password to open cannot be recovered either.
 - Change a line works on level text drawn directly on the page. The replacement uses Helvetica, Times or Courier, Latin characters only, and text does not reflow.
 - Move and replace work on pictures drawn directly on the page.
 - Form fields accept Latin text only. Finding fields on a flat form is a guess that you review.
@@ -63,6 +67,7 @@ Editing, filling and measuring
 Protect
 
 - A redacted page becomes a picture. Redaction also removes bookmarks, links, forms, comments, attachments, layers and metadata. Undo holds the unredacted version until the file is closed.
+- Marks that are not applied hide nothing. Save, print, export and close ask whether to apply them.
 - Finding private details is pattern based and English. It finds no names or postal addresses.
 - Certificate signing needs an RSA key and a file without a password, and rewrites the file, so earlier signatures stop being valid. The signature check does not check the trust chain or revocation.
 

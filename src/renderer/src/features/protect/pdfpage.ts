@@ -112,6 +112,18 @@ function pruned(doc: PDFDocument, resources: PDFDict, content: string, seen: Set
   return out
 }
 
+// Takes out of a page's lists of pictures and fonts what it does not draw.
+export function trimResources(page: PDFPage): void {
+  const resources = page.node.Resources()
+  if (!resources) return
+  try {
+    page.node.set(name('Resources'), pruned(page.doc, resources, pageContent(page), new Set()))
+  } catch (error) {
+    // Content that cannot be read keeps everything.
+    console.warn(error)
+  }
+}
+
 // Takes from a page everything but what it draws, before it is copied elsewhere:
 // a link or a shared list of resources would carry other pages' content along.
 export function bare(page: PDFPage): void {

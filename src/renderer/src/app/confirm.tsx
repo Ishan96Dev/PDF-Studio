@@ -31,6 +31,9 @@ export function confirm(question: Question): Promise<string | null> {
   return next
 }
 
+// Whether a question is on screen, so that nothing else covers it.
+export const useAsking = (): boolean => useConfirm((s) => s.question !== null)
+
 export function ConfirmDialog() {
   const question = useConfirm((s) => s.question)
   return (

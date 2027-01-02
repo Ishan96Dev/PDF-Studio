@@ -1,6 +1,8 @@
 // Long work: a dialog with progress and Cancel, shown if it takes a moment.
 import { create } from 'zustand'
+import { Declined } from '../doc/guard'
 import { Button, Dialog, ProgressBar, toast } from '../ui'
+import { useAsking } from './confirm'
 
 type Work = { label: string; done?: number; total?: number; shown: boolean; cancel(): void }
 
@@ -28,7 +30,7 @@ export async function runBusy<Result>(
   try {
     return await Promise.race([work(stop.signal, (done, total) => set({ done, total })), cancelled])
   } catch (error) {
-    if (stop.signal.aborted) return
+    if (stop.signal.aborted || error instanceof Declined) return
     console.error(error)
     toast(error instanceof Error ? error.message : 'That did not work.', 'error')
   } finally {
@@ -39,9 +41,10 @@ export async function runBusy<Result>(
 
 export function BusyDialog() {
   const work = useBusy((s) => s.work)
+  const asking = useAsking()
   return (
     <Dialog
-      open={work?.shown === true}
+      open={work?.shown === true && !asking}
       onClose={() => work?.cancel()}
       title="Working"
       actions={<Button label="Cancel" onClick={() => work?.cancel()} />}

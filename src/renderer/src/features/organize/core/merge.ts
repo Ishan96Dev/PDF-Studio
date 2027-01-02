@@ -1,11 +1,12 @@
 // Merging and splitting: files made from pages of other files.
 import { PDFDocument } from '@cantoo/pdf-lib'
-import { openPdf, readSecurity, savePdf } from '../../../edit/pdf'
-import { pick } from './pages'
+import { copyPagesInto } from '../../../edit/copy'
+import { openPdf, randomSecret, readSecurity, savePdf } from '../../../edit/pdf'
+import { pick, prune } from './pages'
 import { splitPlan, type SplitBy } from './split'
 
-export type Input = { name: string; bytes: Uint8Array; password?: string }
-export type Merged = { bytes: Uint8Array; password?: string; failed: { name: string; message: string }[] }
+export type Input = { name: string; bytes: Uint8Array; password?: string; owner?: string }
+export type Merged = { bytes: Uint8Array; password?: string; owner?: string; failed: { name: string; message: string }[] }
 
 export const LOCKED = 'It needs a password.'
 export const UNREADABLE = "It isn't a readable PDF."
@@ -27,14 +28,14 @@ export async function merge(inputs: Input[], progress?: (done: number, total: nu
   const out = await PDFDocument.create()
   const failed: Merged['failed'] = []
   // A result with a protected file in it is protected as that file was.
-  let guard: { security: Awaited<ReturnType<typeof readSecurity>>; password?: string } | undefined
-  for (const [i, { name, bytes, password }] of inputs.entries()) {
+  let guard: { security: Awaited<ReturnType<typeof readSecurity>>; password?: string; owner: string } | undefined
+  for (const [i, { name, bytes, password, owner }] of inputs.entries()) {
     try {
       const doc = await openPdf(bytes, password)
-      const copies = await out.copyPages(doc, doc.getPageIndices())
+      const copies = await copyPagesInto(out, doc, doc.getPageIndices())
       copies.forEach((page) => out.addPage(page))
       const security = await readSecurity(bytes)
-      if (security && !guard) guard = { security: { ...security, ref: null }, password }
+      if (security && !guard) guard = { security: { ...security, ref: null }, password, owner: owner || randomSecret() }
     } catch (error) {
       console.error(error)
       const locked = /password|encrypt/i.test((error as Error).message)
@@ -43,13 +44,15 @@ export async function merge(inputs: Input[], progress?: (done: number, total: nu
     progress?.(i + 1, inputs.length)
   }
   if (!out.getPageCount()) throw new Error('None of the files could be read.')
-  const result = await savePdf(out, guard?.security ?? null, guard?.password)
-  return { bytes: result, password: guard?.password, failed }
+  await out.flush()
+  prune(out)
+  const result = await savePdf(out, guard?.security ?? null, guard?.password, guard?.owner)
+  return { bytes: result, password: guard?.password, owner: guard?.owner, failed }
 }
 
 // New files, one for each group of pages, each as protected as the source.
 export async function extract(
-  { bytes, password, groups }: { bytes: Uint8Array; password?: string; groups: number[][] },
+  { bytes, password, owner, groups }: { bytes: Uint8Array; password?: string; owner?: string; groups: number[][] },
   progress?: (done: number, total: number) => void
 ): Promise<Uint8Array[]> {
   const security = await readSecurity(bytes)
@@ -57,14 +60,20 @@ export async function extract(
   const out: Uint8Array[] = []
   for (const group of groups) {
     const part = await pick(source, group)
-    out.push(await savePdf(part, security && { ...security, ref: null }, password))
+    out.push(await savePdf(part, security && { ...security, ref: null }, password, owner))
     progress?.(out.length, groups.length)
   }
   return out
 }
 
 export async function split(
-  { bytes, password, by, bookmarks }: { bytes: Uint8Array; password?: string; by: SplitBy; bookmarks?: number[] },
+  {
+    bytes,
+    password,
+    owner,
+    by,
+    bookmarks
+  }: { bytes: Uint8Array; password?: string; owner?: string; by: SplitBy; bookmarks?: number[] },
   progress?: (done: number, total: number) => void
 ): Promise<{ pages: number[]; bytes: Uint8Array }[]> {
   const source = await openPdf(bytes, password)
@@ -80,6 +89,6 @@ export async function split(
     }
   }
   const groups = splitPlan(count, by, marks)
-  const files = await extract({ bytes, password, groups }, progress)
+  const files = await extract({ bytes, password, owner, groups }, progress)
   return files.map((file, i) => ({ pages: groups[i], bytes: file }))
 }

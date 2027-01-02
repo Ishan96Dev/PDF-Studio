@@ -6,6 +6,7 @@ import { ProtectDialogs } from './Dialogs'
 import { EditOverlay, EditPanel, EditToolbar } from './EditUI'
 import { ProtectOverlay, ProtectPanel, ProtectToolbar } from './ProtectUI'
 import { useDialog, type SecurityDialog } from './store'
+import './pending'
 
 registerTask({ id: 'protect', Toolbar: ProtectToolbar, Panel: ProtectPanel, Overlay: ProtectOverlay })
 registerTask({ id: 'edit', Toolbar: EditToolbar, Panel: EditPanel, Overlay: EditOverlay })

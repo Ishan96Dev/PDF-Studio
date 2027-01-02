@@ -1,25 +1,32 @@
 // The form's fields, filled in where they are on the page.
 import { useEffect, useState, type CSSProperties } from 'react'
+import { useDraftSlot } from '../../doc/drafts'
 import type { PageOverlayProps } from '../overlay'
 import { change } from './actions'
 import styles from './annotate.module.css'
 import { useOnPage, widgetsOn, type Widget } from './list'
 import type { FieldValue } from './model'
 
-type Props = { widget: Widget; style: CSSProperties; fill(value: FieldValue): void }
+type Props = { widget: Widget; style: CSSProperties; sessionId: string; fill(value: FieldValue): Promise<boolean> }
 
-function TextField({ widget, style, fill }: Props) {
+function TextField({ widget, style, sessionId, fill }: Props) {
   const saved = String(widget.value)
   const [value, setValue] = useState(saved)
   useEffect(() => setValue(saved), [saved])
+  const draft = useDraftSlot(sessionId, { retry: true })
   const common = {
     className: styles.field,
     style,
     value,
     'aria-label': widget.name,
     maxLength: widget.maxLength,
-    onChange: (e: { target: { value: string } }) => setValue(e.target.value),
-    onBlur: () => value !== saved && fill(value)
+    onChange: (e: { target: { value: string } }) => {
+      const typed = e.target.value
+      setValue(typed)
+      if (typed === saved) draft.drop()
+      else draft.keep(() => fill(typed))
+    },
+    onBlur: () => void draft.finish()
   }
   return widget.multiline ? (
     <textarea {...common} />
@@ -28,8 +35,9 @@ function TextField({ widget, style, fill }: Props) {
   )
 }
 
-function Field({ widget, style, fill }: Props) {
-  if (widget.kind === 'text') return <TextField widget={widget} style={style} fill={fill} />
+function Field(props: Props) {
+  const { widget, style, fill } = props
+  if (widget.kind === 'text') return <TextField {...props} />
   if (widget.kind === 'choice') {
     const value = widget.value as string[]
     return (
@@ -39,7 +47,7 @@ function Field({ widget, style, fill }: Props) {
         aria-label={widget.name}
         multiple={widget.multiple}
         value={widget.multiple ? value : (value[0] ?? '')}
-        onChange={(e) => fill([...e.target.selectedOptions].map((o) => o.value))}
+        onChange={(e) => void fill([...e.target.selectedOptions].map((o) => o.value))}
       >
         {!widget.multiple && <option value="" />}
         {widget.options.map((option) => (
@@ -58,7 +66,7 @@ function Field({ widget, style, fill }: Props) {
       style={style}
       aria-label={widget.kind === 'radio' ? `${widget.name}: ${widget.on}` : widget.name}
       checked={checked}
-      onChange={() => fill(widget.kind === 'radio' ? widget.on : !checked)}
+      onChange={() => void fill(widget.kind === 'radio' ? widget.on : !checked)}
     />
   )
 }
@@ -76,6 +84,7 @@ export function FormLayer({ session, page, toViewRect, rotation, scale }: PageOv
         <Field
           key={widget.id}
           widget={widget}
+          sessionId={session.id}
           style={{
             left: box.left + (box.width - w) / 2,
             top: box.top + (box.height - h) / 2,
@@ -84,9 +93,7 @@ export function FormLayer({ session, page, toViewRect, rotation, scale }: PageOv
             transform: angle ? `rotate(${angle}deg)` : undefined,
             fontSize: Math.min(12 * scale, h * 0.65)
           }}
-          fill={(value) =>
-            void change(session, 'Filling in', { type: 'annotate.fill', values: { [widget.name]: value } })
-          }
+          fill={(value) => change(session, 'Filling in', { type: 'annotate.fill', values: { [widget.name]: value } })}
         />
       )
     })

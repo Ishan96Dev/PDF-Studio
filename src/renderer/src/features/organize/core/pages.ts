@@ -11,6 +11,7 @@ import {
   type PDFObject,
   type PDFPage
 } from '@cantoo/pdf-lib'
+import { copyPagesInto } from '../../../edit/copy'
 import { toUser, visibleBox } from './boxes'
 
 // The page numbers given, each once and in order.
@@ -78,7 +79,8 @@ export function reorderPages(doc: PDFDocument, order: number[]): void {
 export async function duplicatePages(doc: PDFDocument, pages: number[]): Promise<void> {
   const chosen = checkPages(doc, pages)
   doc.getPages().forEach(settle)
-  const copies = await doc.copyPages(
+  const copies = await copyPagesInto(
+    doc,
     doc,
     chosen.map((p) => p - 1)
   )
@@ -90,7 +92,7 @@ const place = (doc: PDFDocument, at: number): number => Math.min(doc.getPageCoun
 
 export async function insertPages(doc: PDFDocument, at: number, source: PDFDocument): Promise<void> {
   const from = place(doc, at)
-  const copies = await doc.copyPages(source, source.getPageIndices())
+  const copies = await copyPagesInto(doc, source, source.getPageIndices())
   copies.forEach((page, i) => doc.insertPage(from + i, page))
 }
 
@@ -103,11 +105,14 @@ export function insertBlank(doc: PDFDocument, at: number, width: number, height:
 export async function pick(source: PDFDocument, pages: number[]): Promise<PDFDocument> {
   checkPages(source, pages)
   const doc = await PDFDocument.create()
-  const copies = await doc.copyPages(
+  const copies = await copyPagesInto(
+    doc,
     source,
     pages.map((p) => p - 1)
   )
   copies.forEach((page) => doc.addPage(page))
+  await doc.flush()
+  prune(doc)
   return doc
 }
 

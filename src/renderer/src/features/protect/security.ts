@@ -48,9 +48,10 @@ export async function setPassword(doc: PDFDocument, op: PasswordOp): Promise<Sna
     printing: permissions.printing ? 'highResolution' : false,
     contentAccessibility: true
   }
-  doc.encrypt({ userPassword: openPassword, ownerPassword: ownerPassword || secret(), permissions: allow })
+  const owner = ownerPassword || secret()
+  doc.encrypt({ userPassword: openPassword, ownerPassword: owner, permissions: allow })
   const bytes = await doc.save({ updateFieldAppearances: false })
-  return { bytes, password: openPassword || undefined }
+  return { bytes, password: openPassword || undefined, owner }
 }
 
 // Only for someone who knows a password of the file.

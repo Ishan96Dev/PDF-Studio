@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
-import { redo, save, saveAs, undo } from '../doc/edit'
+import { prepare, redo, save, saveAs, undo } from '../doc/edit'
+import { Declined } from '../doc/guard'
 import { useSessions } from '../doc/session'
 import { registry } from '../features/registry'
 import { openAll, showTask } from '../features/show'
@@ -19,13 +20,20 @@ export const useUi = create(() => ({ palette: false, appearance: false, print: n
 export const showPalette = (): void => useUi.setState({ palette: true })
 export const showAppearance = (): void => useUi.setState({ appearance: true })
 // Holds the document asked about, whatever comes to the front meanwhile.
-export const showPrint = (): void => useUi.setState({ print: useSessions.getState().activeId })
+export const showPrint = (): void => {
+  const id = useSessions.getState().activeId
+  if (!id) return
+  void prepare(id)
+    .then((ready) => ready && useUi.setState({ print: id }))
+    .catch(report)
+}
 export const showHome = (): void => useSessions.setState({ activeId: null, task: 'read' })
 export const toggleAsk = (): void => useUi.setState(({ ask }) => ({ ask: !ask }))
 export { openAll }
 export const showDocument = (id: string): void => useSessions.setState({ activeId: id })
 
 const report = (error: unknown): void => {
+  if (error instanceof Declined) return
   console.error(error)
   toast(error instanceof Error ? error.message : 'That did not work.', 'error')
 }

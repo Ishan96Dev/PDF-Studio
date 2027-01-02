@@ -40,18 +40,25 @@ function permissionsOf(p: number): NonNullable<SecurityOptions['permissions']> {
   }
 }
 
-const randomSecret = (): string =>
+export const randomSecret = (): string =>
   Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('')
 
 // Saves a document as protected as `source` was: the password that opened it
-// still does, and what was not permitted still is not. The owner's own password
-// cannot be recovered, so a new unknown one takes its place.
-export async function savePdf(doc: PDFDocument, security: Security | null, password?: string): Promise<Uint8Array> {
+// still does, and what was not permitted still is not. An owner password that is
+// not known cannot be recovered, so a new unknown one takes its place.
+export async function savePdf(
+  doc: PDFDocument,
+  security: Security | null,
+  password?: string,
+  owner?: string
+): Promise<Uint8Array> {
   if (security) {
-    if (security.ref) doc.context.delete(security.ref)
+    const old = security.ref && doc.context.lookup(security.ref)
+    // Only if it still is the old protection: its number may have been reused.
+    if (old instanceof PDFDict && old.has(PDFName.of('O'))) doc.context.delete(security.ref!)
     doc.encrypt({
       userPassword: password ?? '',
-      ownerPassword: randomSecret(),
+      ownerPassword: owner || randomSecret(),
       permissions: permissionsOf(security.permissions)
     })
   }

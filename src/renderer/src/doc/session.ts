@@ -24,6 +24,12 @@ export type Session = {
   // The document as it now stands, and what opens it.
   bytes: Uint8Array
   password?: string
+  // What is being typed and not yet written in.
+  drafts: number
+  // What the user has accepted that an edit will do to the file.
+  agreed: { signature?: boolean; protection?: boolean }
+  // Edited a signed file that has not since been saved as another.
+  breaksSignature: boolean
   // The states undo and redo move between, and the one on disk.
   history: History<Snapshot>
   onDisk: Snapshot | null
@@ -43,9 +49,10 @@ type Sessions = {
   task: TaskId
   open(file: OpenedFile): Promise<void>
   close(id: string): void
+  setDrafts(id: string, drafts: number): void
   update(id: string, patch: Partial<Session>): void
   // A document made by a tool: it is no file until it is saved.
-  openBytes(name: string, bytes: Uint8Array, password?: string): Promise<void>
+  openBytes(name: string, bytes: Uint8Array, password?: string, owner?: string): Promise<void>
   // Loads a snapshot and, once it has loaded, moves the history and shows it.
   show(id: string, snapshot: Snapshot, move: (history: History<Snapshot>) => void): Promise<void>
   // The snapshot is now what the file at this path holds.
@@ -106,8 +113,8 @@ const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
   a.length === b.length && a.every((value, i) => value === b[i])
 
 // What the history says about the document on show.
-const standing = (history: History<Snapshot>, onDisk: Snapshot | null) => ({
-  dirty: history.current !== onDisk,
+const standing = (history: History<Snapshot>, onDisk: Snapshot | null, drafts = 0) => ({
+  dirty: history.current !== onDisk || drafts > 0,
   canUndo: history.canUndo,
   canRedo: history.canRedo
 })
@@ -186,8 +193,8 @@ export const useSessions = create<Sessions>((set, get) => {
     }
   }
 
-  const add = (file: OpenedFile, doc: PDFDocumentProxy, password: string | undefined): void => {
-    const snapshot = { bytes: file.data, password }
+  const add = (file: OpenedFile, doc: PDFDocumentProxy, password: string | undefined, owner?: string): void => {
+    const snapshot: Snapshot = { bytes: file.data, password, owner }
     const history = createHistory<Snapshot>(snapshot)
     const onDisk = file.path ? snapshot : null
     const session: Session = {
@@ -203,7 +210,11 @@ export const useSessions = create<Sessions>((set, get) => {
       tool: 'select',
       night: false,
       reader: false,
-      ...snapshot,
+      bytes: file.data,
+      password,
+      drafts: 0,
+      agreed: {},
+      breaksSignature: false,
       history,
       onDisk,
       ...standing(history, onDisk),
@@ -242,6 +253,8 @@ export const useSessions = create<Sessions>((set, get) => {
     const history = createHistory<Snapshot>(snapshot)
     await replace(session.id, loaded.doc, () => ({
       ...snapshot,
+      agreed: {},
+      breaksSignature: false,
       size: file.size,
       history,
       onDisk: snapshot,
@@ -276,10 +289,10 @@ export const useSessions = create<Sessions>((set, get) => {
       return pending
     },
 
-    openBytes: async (name, bytes, password) => {
+    openBytes: async (name, bytes, password, owner) => {
       const file = { path: '', name, size: bytes.length, data: bytes }
       const loaded = await load(file, password)
-      if (loaded) add(file, loaded.doc, loaded.password)
+      if (loaded) add(file, loaded.doc, loaded.password, owner)
     },
 
     show: async (id, snapshot, move) => {
@@ -288,13 +301,13 @@ export const useSessions = create<Sessions>((set, get) => {
       const loaded = await parse(name, snapshot.bytes, snapshot.password)
       if (!loaded) return
       if (!find(id)) return release(loaded.doc)
-      await replace(id, loaded.doc, ({ history, onDisk }) => {
+      await replace(id, loaded.doc, ({ history, onDisk, drafts }) => {
         move(history)
         return {
           bytes: snapshot.bytes,
           password: snapshot.password,
           size: snapshot.bytes.length,
-          ...standing(history, onDisk)
+          ...standing(history, onDisk, drafts)
         }
       })
     },
@@ -306,9 +319,14 @@ export const useSessions = create<Sessions>((set, get) => {
         path,
         name: fileName(path),
         onDisk: snapshot,
-        dirty: session.history.current !== snapshot,
+        dirty: session.history.current !== snapshot || session.drafts > 0,
         overwriteOk: true
       })
+    },
+
+    setDrafts: (id, drafts) => {
+      const session = find(id)
+      if (session) get().update(id, { drafts, dirty: session.history.current !== session.onDisk || drafts > 0 })
     },
 
     close: (id) => {

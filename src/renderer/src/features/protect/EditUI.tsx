@@ -2,6 +2,7 @@
 import { Image, ImagePlus, Link2, PanelTop, PencilLine, Trash2, Type } from 'lucide-react'
 import { useEffect, useState, type PointerEvent } from 'react'
 import { runBusy } from '../../app/busy'
+import { useDraftSlot } from '../../doc/drafts'
 import { applyEdit } from '../../doc/edit'
 import type { Session } from '../../doc/session'
 import { runTask } from '../../edit/client'
@@ -93,13 +94,21 @@ export function EditPanel({ session }: { session: Session }) {
   useEffect(() => useEdit.setState({ line: null, picture: null, link: null }), [session.id, session.revision])
   const current = MODES.find((m) => m.mode === mode)!
 
-  const changeLine = (text: string): void => {
-    if (!line) return
+  const changeLine = async (text: string): Promise<boolean> => {
+    if (!line) return false
     const { page, x, y, width, size, family, bold, italic } = line
-    void runBusy('Changing the text', (signal, progress) =>
-      applyLine(session, { page, line: { x, y, width, size }, text, style: { family, bold, italic } }, { signal, progress })
-    )
+    const done = await runBusy('Changing the text', async (signal, progress) => {
+      await applyLine(session, { page, line: { x, y, width, size }, text, style: { family, bold, italic } }, { signal, progress })
+      return true
+    })
+    return done === true
   }
+  // A line retyped and not yet replaced is replaced before the document goes out.
+  const draft = useDraftSlot(session.id, { retry: true, onUnmount: false })
+  useEffect(() => {
+    if (line?.draft && line.draft !== line.text) draft.keep(() => changeLine(line.draft))
+    else draft.drop()
+  })
   const replacePicture = async (): Promise<void> => {
     const chosen = await choosePicture()
     if (!chosen || !picture) return
@@ -147,8 +156,8 @@ export function EditPanel({ session }: { session: Session }) {
               set={(v) => useEdit.setState({ line: { ...line, ...v } })}
             />
             <div className={styles.row}>
-              <Button label="Replace" variant="primary" disabled={!line.draft || line.draft === line.text} onClick={() => changeLine(line.draft)} />
-              <Button label="Delete line" icon={<Trash2 />} onClick={() => changeLine('')} />
+              <Button label="Replace" variant="primary" disabled={!line.draft || line.draft === line.text} onClick={() => void changeLine(line.draft)} />
+              <Button label="Delete line" icon={<Trash2 />} onClick={() => void changeLine('')} />
             </div>
           </>
         )}

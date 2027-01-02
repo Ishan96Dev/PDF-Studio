@@ -38,6 +38,8 @@ export function MergeDialog({ sessionId, files }: { sessionId?: string; files?: 
     more.forEach(look)
   }
 
+  // The open document's bytes, to know its row again.
+  const front = useRef<Uint8Array | null>(null)
   const fromFiles = (list: OpenedFile[]): Row[] => list.map((f) => ({ name: f.name, bytes: f.data }))
 
   // The document in front comes first, then the files that were chosen.
@@ -45,6 +47,7 @@ export function MergeDialog({ sessionId, files }: { sessionId?: string; files?: 
     if (started.current) return
     started.current = true
     const open = useSessions.getState().sessions.find((s) => s.id === sessionId)
+    front.current = open?.bytes ?? null
     add([
       ...(open ? [{ name: open.name, bytes: open.bytes, password: open.password }] : []),
       ...fromFiles(files ?? [])
@@ -61,7 +64,10 @@ export function MergeDialog({ sessionId, files }: { sessionId?: string; files?: 
       disabled={rows.length < 2 || !usable.length}
       onAction={() => {
         close()
-        void mergeFiles(rows.map(({ name, bytes, password }) => ({ name, bytes, password })))
+        void mergeFiles(
+          rows.map(({ name, bytes, password }) => ({ name, bytes, password })),
+          sessionId ? { sessionId, index: rows.findIndex((row) => row.bytes === front.current) } : undefined
+        )
       }}
     >
       <p className={styles.muted}>Drag the files into order, or use Alt with the arrow keys.</p>

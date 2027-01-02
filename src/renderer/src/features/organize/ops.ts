@@ -12,14 +12,19 @@ import { pageNumbers, watermark, type PageNumbers, type Watermark } from './core
 // Pictures of pages into a document of the same page sizes, protected as the
 // document they were drawn from.
 async function fromPictures(
-  { sheets, like, password }: { sheets: { jpeg: Uint8Array; width: number; height: number }[]; like: Uint8Array; password?: string },
+  {
+    sheets,
+    like,
+    password,
+    owner
+  }: { sheets: { jpeg: Uint8Array; width: number; height: number }[]; like: Uint8Array; password?: string; owner?: string },
   doc: PDFDocument
 ): Promise<Uint8Array> {
   for (const { jpeg, width, height } of sheets) {
     doc.addPage([width, height]).drawImage(await doc.embedJpg(jpeg), { x: 0, y: 0, width, height })
   }
   const security = await readSecurity(like)
-  return savePdf(doc, security && { ...security, ref: null }, password)
+  return savePdf(doc, security && { ...security, ref: null }, password, owner)
 }
 
 export const organizeOps: FeatureOps = {
@@ -51,8 +56,8 @@ export const organizeOps: FeatureOps = {
     'organize.split': (args, { progress }) => split(args, progress),
     'organize.imagesToPdf': (args, { progress }) => imagesToPdf(args, progress),
     'organize.fromPictures': async (args) => fromPictures(args, await PDFDocument.create()),
-    'organize.compress': (args: { bytes: Uint8Array; level: Level; password?: string }, { progress }) =>
-      compress(args.bytes, args.level, canvasRecode, progress, args.password),
+    'organize.compress': (args: { bytes: Uint8Array; level: Level; password?: string; owner?: string }, { progress }) =>
+      compress(args.bytes, args.level, canvasRecode, progress, args.password, args.owner),
     // The first of the chosen pages with the stamp on it, to show before doing it.
     'organize.preview': async ({ bytes, password, page, op }) => {
       const source = await openPdf(bytes, password)

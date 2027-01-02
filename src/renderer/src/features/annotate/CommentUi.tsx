@@ -16,6 +16,7 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useDraftSlot } from '../../doc/drafts'
 import { useSessions, type Session } from '../../doc/session'
 import { parsePageRange } from '../../read/pageRange'
 import { Button, ColorPicker, DatePicker, IconButton, NumberInput, Select, Slider, TextInput, toast } from '../../ui'
@@ -207,13 +208,19 @@ function Comment({ session, item, replies }: { session: Session; item: Found; re
     scrollToPage(session.id, item.page)
     useAnnot.setState({ commentTool: 'select', selected: { sessionId: session.id, page: item.page, id: item.id } })
   }
-  const send = (): void => {
-    const text = reply?.trim()
-    if (!text) return
+  const draft = useDraftSlot(session.id, { onUnmount: false })
+  const post = (text: string): Promise<boolean> => {
     setReply(null)
     const { author } = useAnnot.getState()
-    void change(session, 'Replying', { type: 'annotate.reply', page: item.page, id: item.id, text, author })
+    return change(session, 'Replying', { type: 'annotate.reply', page: item.page, id: item.id, text, author })
   }
+  const type = (value: string | null): void => {
+    setReply(value)
+    const text = value?.trim()
+    if (text) draft.keep(() => post(text))
+    else draft.drop()
+  }
+  const send = (): void => void draft.finish()
 
   return (
     <li className={styles.card} data-selected={chosen || undefined}>
@@ -251,10 +258,10 @@ function Comment({ session, item, replies }: { session: Session; item: Found; re
             send()
           }}
         >
-          <TextInput label="Reply" value={reply} onChange={setReply} />
+          <TextInput label="Reply" value={reply} onChange={type} />
           <div className={styles.row}>
             <Button variant="primary" type="submit" label="Send" />
-            <Button label="Cancel" onClick={() => setReply(null)} />
+            <Button label="Cancel" onClick={() => type(null)} />
           </div>
         </form>
       )}

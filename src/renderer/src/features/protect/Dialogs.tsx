@@ -3,7 +3,7 @@ import { FileKey, ImagePlus } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { OpenedFile } from '../../../../shared/api'
 import { runBusy } from '../../app/busy'
-import { applyEdit, commitBytes, saveAs } from '../../doc/edit'
+import { applyEdit, commitBytes, prepare, saveAs } from '../../doc/edit'
 import { useSessions, type Session } from '../../doc/session'
 import { runTask } from '../../edit/client'
 import type { EditOp } from '../../edit/types'
@@ -190,25 +190,28 @@ function Sign({ session, close }: Props) {
   }
   const apply = async (): Promise<void> => {
     close()
+    if (!(await prepare(session.id))) return
+    const now = useSessions.getState().sessions.find((s) => s.id === session.id)
+    if (!now) return
     const signer = await runBusy('Signing', async (signal) => {
       const result = await runTask<{ bytes: Uint8Array; signer: string }>(
         'protect.sign',
         {
-          bytes: session.bytes,
+          bytes: now.bytes,
           certificate: certificate!.data,
           passphrase,
           reason,
           location,
-          stampPage: stamp ? session.page : undefined
+          stampPage: stamp ? now.page : undefined
         },
         { signal }
       )
-      await commitBytes(session.id, result.bytes)
+      await commitBytes(session.id, result.bytes, undefined, { signing: true })
       return result.signer
     })
     if (!signer) return
     toast(`Signed as ${signer}. Save it now; any later change breaks the signature.`, 'success')
-    await saveAs(session.id).catch((error) => {
+    await saveAs(session.id, { marks: false }).catch((error) => {
       console.error(error)
       toast('The signed file was not saved.', 'error')
     })

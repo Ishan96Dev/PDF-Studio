@@ -12,13 +12,14 @@ import {
   type PDFObject
 } from '@cantoo/pdf-lib'
 import { openPdf, readSecurity, savePdf } from '../../../edit/pdf'
+import { withoutExif } from './images'
 import { prune } from './pages'
 
 export type Level = 'light' | 'balanced' | 'strong'
 export type Compressed = { bytes: Uint8Array; before: number; after: number }
 
 export type Source =
-  | { kind: 'jpeg'; data: Uint8Array }
+  | { kind: 'jpeg'; data: Uint8Array; width: number; height: number }
   | { kind: 'raw'; data: Uint8Array; channels: 1 | 3; width: number; height: number }
 export type Target = { width: number; height: number; quality: number }
 // Draws the picture at the size asked for and gives it back as a JPEG, or null.
@@ -75,7 +76,10 @@ function readImage(stream: PDFRawStream): Source | null {
   if (channels !== 1 && channels !== 3) return null
   let filter = dict.lookup(name('Filter'))
   if (filter instanceof PDFArray && filter.size() === 1) filter = filter.lookup(0)
-  if (filter === name('DCTDecode')) return { kind: 'jpeg', data: stream.contents }
+  // A PDF shows a JPEG as its samples are, whatever a camera noted in it.
+  if (filter === name('DCTDecode')) {
+    return { kind: 'jpeg', data: withoutExif(stream.contents), width: width.asNumber(), height: height.asNumber() }
+  }
   if (filter !== name('FlateDecode') || !(bits instanceof PDFNumber) || bits.asNumber() !== 8) return null
   try {
     const data = decodePDFRawStream(stream).decode()
@@ -138,7 +142,8 @@ export async function compress(
   level: Level,
   recode: Recode,
   progress?: (done: number, total: number) => void,
-  password?: string
+  password?: string,
+  owner?: string
 ): Promise<Compressed> {
   const security = await readSecurity(bytes)
   const doc = await openPdf(bytes, password)
@@ -147,7 +152,7 @@ export async function compress(
   if (level !== 'light') await shrinkImages(doc, level, recode, progress)
   prune(doc)
   pack(doc)
-  const out = await savePdf(doc, security && { ...security, ref: null }, password)
+  const out = await savePdf(doc, security && { ...security, ref: null }, password, owner)
   const best = out.length < bytes.length ? out : bytes
   return { bytes: best, before: bytes.length, after: best.length }
 }
@@ -157,7 +162,12 @@ export const canvasRecode: Recode = async (source, { width, height, quality }) =
   try {
     let from: ImageBitmap
     if (source.kind === 'jpeg') {
-      from = await createImageBitmap(new Blob([source.data.slice()], { type: 'image/jpeg' }))
+      from = await createImageBitmap(new Blob([source.data.slice()], { type: 'image/jpeg' }), { imageOrientation: 'none' })
+      // Anything but the size the PDF states would be squashed into it.
+      if (from.width !== source.width || from.height !== source.height) {
+        from.close()
+        return null
+      }
     } else {
       const rgba = new Uint8ClampedArray(source.width * source.height * 4)
       const { data, channels } = source

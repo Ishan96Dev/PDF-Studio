@@ -32,6 +32,7 @@ export type Rebuilt = { page: number; width: number; height: number; image: Uint
 export type RedactArgs = {
   bytes: Uint8Array
   password?: string
+  owner?: string
   pages: Rebuilt[]
   strings: string[]
 }
@@ -53,7 +54,7 @@ function hiddenText(page: PDFPage, font: PDFFont, words: Word[]): void {
 }
 
 export async function redact(args: RedactArgs, { progress }: OpContext): Promise<Snapshot> {
-  const { bytes, password, pages, strings } = args
+  const { bytes, password, owner, pages, strings } = args
   const security = await readSecurity(bytes)
   const source = await openPdf(bytes, password)
   const rebuilt = new Map(pages.map((p) => [p.page, p]))
@@ -76,12 +77,12 @@ export async function redact(args: RedactArgs, { progress }: OpContext): Promise
     progress(i + 1, total)
   }
 
-  const saved = await savePdf(out, security && { ref: null, permissions: security.permissions }, password)
+  const saved = await savePdf(out, security && { ref: null, permissions: security.permissions }, password, owner)
   const left = await findLeft(saved, strings, password)
   if (left.length) {
     throw new Error(`Not saved: “${left[0]}” would still be in the file. Mark every place it appears and try again.`)
   }
-  return { bytes: saved, password: security ? password : undefined }
+  return { bytes: saved, password: security ? password : undefined, owner: security ? owner : undefined }
 }
 
 // Every string the file holds that is meant for reading, not drawing numbers.

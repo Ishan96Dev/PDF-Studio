@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { pending } from '../doc/checks'
 import { useSessions } from '../doc/session'
 import '../features'
+import { useProtect } from '../features/protect/store'
 import { registry } from '../features/registry'
 import { CommandPalette, Toaster, toast } from '../ui'
 import { AppearanceDialog } from './AppearanceDialog'
@@ -45,15 +47,15 @@ function useUnsaved(): void {
   useEffect(() => {
     let told = false
     const tell = (): void => {
-      const unsaved = useSessions.getState().sessions.some((session) => session.dirty)
+      const unsaved = useSessions.getState().sessions.some((session) => session.dirty || pending(session.id))
       if (unsaved !== told) void window.studio.setUnsaved((told = unsaved)).catch(console.error)
     }
-    const stop = useSessions.subscribe(tell)
+    const stops = [useSessions.subscribe(tell), useProtect.subscribe(tell)]
     const stopAsking = window.studio.onCloseRequest(() => void requestWindowClose().catch(console.error))
     // For the end to end tests; never in the installed app.
     if (window.studio.testing) void import('./testing').catch(console.error)
     return () => {
-      stop()
+      stops.forEach((stop) => stop())
       stopAsking()
     }
   }, [])

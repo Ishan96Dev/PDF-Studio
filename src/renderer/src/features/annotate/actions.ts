@@ -9,10 +9,14 @@ import { asTurn, placeOn, type PageBox, type Point, type Turn } from './geometry
 import { isWinAnsi, type Item, type TextPicture } from './model'
 import { useAnnot } from './state'
 
-export const change = (session: Session, label: string, op: EditOp): Promise<void> =>
-  runBusy(label, (signal, progress) => applyEdit(session.id, op, { signal, progress }))
+// Resolves false if the change was not made.
+export const change = async (session: Session, label: string, op: EditOp): Promise<boolean> =>
+  (await runBusy(label, async (signal, progress) => {
+    await applyEdit(session.id, op, { signal, progress })
+    return true
+  })) === true
 
-export const add = (session: Session, items: Item[]): Promise<void> =>
+export const add = (session: Session, items: Item[]): Promise<boolean> =>
   change(session, 'Adding', { type: 'annotate.add', items })
 
 export async function pageBox(session: Session, page: number): Promise<PageBox> {

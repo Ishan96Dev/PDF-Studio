@@ -9,16 +9,17 @@ const secret = (): string =>
 
 // `doc` was opened with its password, so what is left is to save it plainly or
 // encrypt it anew.
-export async function setPassword(doc: PDFDocument, op: Password): Promise<{ bytes: Uint8Array; password: string }> {
+export async function setPassword(doc: PDFDocument, op: Password): Promise<{ bytes: Uint8Array; password: string; owner: string }> {
   const { newPassword, printing = true, copying = true, changing = true } = op
   if (typeof newPassword !== 'string' || !newPassword) throw new Error('Enter a password.')
   await doc.flush()
   // Drops the old protection's own entry.
   prune(doc)
   // The default cipher is AES-256.
+  const owner = secret()
   doc.encrypt({
     userPassword: newPassword,
-    ownerPassword: secret(),
+    ownerPassword: owner,
     permissions: {
       printing: printing ? 'highResolution' : false,
       copying,
@@ -29,7 +30,7 @@ export async function setPassword(doc: PDFDocument, op: Password): Promise<{ byt
       contentAccessibility: true
     }
   })
-  return { bytes: await doc.save({ updateFieldAppearances: false }), password: newPassword }
+  return { bytes: await doc.save({ updateFieldAppearances: false }), password: newPassword, owner }
 }
 
 export async function removePassword(doc: PDFDocument): Promise<{ bytes: Uint8Array }> {
