@@ -27,6 +27,8 @@ export function DropTarget() {
         if (!hasFiles(event)) return
         event.preventDefault()
         event.dataTransfer!.dropEffect = 'copy'
+        // A card that takes files itself is not covered over.
+        setOver(!(event.target instanceof Element && event.target.closest('[data-drop-card]')))
       },
       dragleave: (event: DragEvent) => {
         if (hasFiles(event) && --depth <= 0) reset()
@@ -39,8 +41,11 @@ export function DropTarget() {
       }
     }
     for (const [type, handler] of Object.entries(handlers)) window.addEventListener(type, handler as EventListener)
+    // Before anything takes the drop for itself and stops it there.
+    window.addEventListener('drop', reset, true)
     return () => {
       for (const [type, handler] of Object.entries(handlers)) window.removeEventListener(type, handler as EventListener)
+      window.removeEventListener('drop', reset, true)
     }
   }, [])
 

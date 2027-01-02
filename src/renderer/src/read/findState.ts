@@ -147,8 +147,12 @@ export function stepMatch(id: string, direction: 1 | -1): void {
 
 export const revealed = (id: string): void => patch(id, { reveal: false })
 
-// A closed document takes its search with it.
-useSessions.subscribe(({ sessions }) => {
+// A closed document takes its search with it, and a changed one loses it.
+useSessions.subscribe(({ sessions }, before) => {
+  for (const session of sessions) {
+    const old = before.sessions.find((s) => s.id === session.id)
+    if (old && old.doc !== session.doc && useFind.getState().by[session.id]) clearFind(session.id)
+  }
   const open = new Set(sessions.map((s) => s.id))
   for (const id of Object.keys(useFind.getState().by)) {
     if (open.has(id)) continue

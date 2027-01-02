@@ -1,0 +1,334 @@
+/* Over a page: sizes and places come from the page, colours from the theme. */
+.layer {
+  position: absolute;
+  inset: 0;
+  outline: none;
+}
+
+.layer[data-drawing] {
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  pointer-events: none;
+}
+
+/* A dark line inside a light one shows on white paper and on night paper. */
+.guide {
+  stroke: var(--paper);
+  stroke-width: 4;
+}
+
+.line {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.hit {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 0;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--border-width);
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.hit:hover {
+  border-color: var(--accent);
+}
+
+.hit:focus-visible,
+.hit[aria-pressed='true'] {
+  border-color: var(--accent);
+  outline: var(--focus-width) solid var(--accent);
+  cursor: move;
+}
+
+.handle,
+.remove {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--s4);
+  height: var(--s4);
+  padding: 0;
+  border: var(--border-width) solid var(--paper);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--on-accent);
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+}
+
+.handle {
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.remove {
+  cursor: pointer;
+}
+
+.remove svg {
+  width: var(--s3);
+  height: var(--s3);
+}
+
+.candidate {
+  position: absolute;
+  box-sizing: border-box;
+  border: var(--border-width) dashed var(--accent);
+  background: var(--accent-soft);
+}
+
+.editor {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  pointer-events: auto;
+}
+
+.editor textarea {
+  box-sizing: border-box;
+  min-width: var(--menu-width);
+  padding: 0;
+  border: var(--border-width) dashed var(--accent);
+  border-radius: var(--border-width);
+  background: var(--paper);
+  color: var(--paper-ink);
+  font-family: Arial, Helvetica, sans-serif;
+  line-height: 1.2;
+  resize: both;
+}
+
+.note {
+  padding: var(--s2);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-overlay);
+}
+
+.note textarea {
+  padding: var(--s2);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+
+.row {
+  display: flex;
+  gap: var(--s2);
+}
+
+/* Form fields, typed into where they are. */
+.field {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 var(--s1);
+  border: var(--border-width) solid var(--accent);
+  border-radius: var(--border-width);
+  background: color-mix(in srgb, var(--accent) 12%, var(--paper));
+  color: var(--paper-ink);
+  font-family: Arial, Helvetica, sans-serif;
+  pointer-events: auto;
+  resize: none;
+}
+
+input.field[type='checkbox'],
+input.field[type='radio'] {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.field:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  background: var(--paper);
+}
+
+/* Panels. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.heading {
+  margin: var(--s2) 0 0;
+  padding-top: var(--s3);
+  border-top: var(--border-width) solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-title);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: var(--s2);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+
+.card[data-selected] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.goto {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s1) 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--font-weight-control);
+  text-align: left;
+  cursor: pointer;
+}
+
+.goto:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+}
+
+.cardHead button:not(.goto) {
+  width: var(--s7);
+  height: var(--s7);
+}
+
+.text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.reply {
+  padding-left: var(--s3);
+  border-left: var(--focus-width) solid var(--border-strong);
+}
+
+.signature {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  height: var(--tile-size);
+  padding: var(--s1);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-md);
+  /* Ink is dark, so it is shown on paper in every theme. */
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.signature[aria-pressed='true'] {
+  border-color: var(--accent);
+  outline: var(--focus-width) solid var(--accent);
+}
+
+.signature:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.signature img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* The signature dialog. */
+.pad {
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 5 / 2;
+  object-fit: contain;
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  touch-action: none;
+}
+
+canvas.pad[data-draw] {
+  cursor: crosshair;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+}
+
+.pair > div {
+  width: 100%;
+}
+
+.tabBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding-top: var(--s3);
+}
+
+@media (forced-colors: active) {
+  .hit[aria-pressed='true'],
+  .hit:hover,
+  .card[data-selected],
+  .signature[aria-pressed='true'] {
+    border-color: Highlight;
+  }
+
+  .handle,
+  .remove {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .line {
+    stroke: Highlight;
+  }
+
+  .signature,
+  .pad {
+    forced-color-adjust: none;
+  }
+}

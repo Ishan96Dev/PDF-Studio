@@ -24,7 +24,7 @@
   WriteRegStr SHCTX "Software\Classes\.pdf\OpenWithProgids" "${PDF_PROGID}" ""
 
   WriteRegStr SHCTX "${APP_KEY}\Capabilities" "ApplicationName" "${PRODUCT_NAME}"
-  WriteRegStr SHCTX "${APP_KEY}\Capabilities" "ApplicationDescription" "Read and search PDF documents"
+  WriteRegStr SHCTX "${APP_KEY}\Capabilities" "ApplicationDescription" "Read, edit, sign and protect PDF documents"
   WriteRegStr SHCTX "${APP_KEY}\Capabilities\FileAssociations" ".pdf" "${PDF_PROGID}"
   WriteRegStr SHCTX "Software\RegisteredApplications" "${PRODUCT_NAME}" "${APP_KEY}\Capabilities"
 

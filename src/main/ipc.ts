@@ -14,11 +14,15 @@ import {
 import { randomUUID } from 'node:crypto'
 import { rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { MAX_SAVE_BYTES } from '../shared/limits'
+import { MAX_CLIPBOARD_TEXT, MAX_SAVE_BYTES } from '../shared/limits'
 import { safeLink } from '../shared/links'
-import { openPaths, openRecent, removeRecent, safeFileName, takeQueued } from './files'
+import { setUnsaved } from './closeGuard'
+import { chooseFolder, exportFile, save, saveDocumentAs, showInFolder, writeToFolder } from './documents'
+import { areas } from './features'
+import { kindOf, openPaths, openRecent, pickFilter, readPicked, removeRecent, safeFileName, takeQueued } from './files'
 import { pictureFrom } from './picture'
 import { isAppUrl } from './protocol'
+import type { Handlers } from './features/types'
 import { beginPrint, cancelPrint, finishPrint, printPage, printResult } from './print'
 import { readRecents } from './recents'
 import { isAppearance, readSettings, writeSettings } from './settings'
@@ -127,6 +131,59 @@ export function registerIpc(): void {
   handle('files:takeQueued', () => open(takeQueued()))
 
   handle('files:saveAs', (value, event) => saveAs(value, BrowserWindow.fromWebContents(event.sender)))
+
+  const windowOf = (event: IpcMainInvokeEvent): BrowserWindow | null => BrowserWindow.fromWebContents(event.sender)
+  handle('files:save', (value) => save(value))
+  handle('files:saveDocumentAs', (value, event) => saveDocumentAs(value, windowOf(event)))
+  handle('files:export', (value, event) => exportFile(value, windowOf(event)))
+  handle('files:chooseFolder', (_value, event) => chooseFolder(windowOf(event)))
+  handle('files:writeToFolder', (value) => writeToFolder(value))
+  handle('files:showInFolder', (value) => showInFolder(value))
+
+  handle('files:pick', async (value, event) => {
+    const { kind, multiple } = (value ?? {}) as { kind?: unknown; multiple?: unknown }
+    const picked = kindOf(kind)
+    const options: OpenDialogOptions = {
+      properties: multiple === true ? ['openFile', 'multiSelections'] : ['openFile'],
+      filters: [pickFilter(picked)]
+    }
+    const window = windowOf(event)
+    const result = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options))
+    return readPicked(result.canceled ? [] : result.filePaths, picked)
+  })
+  // As for files:openPaths, only the preload script can name these paths.
+  handle('files:pickPaths', (value) => {
+    const { paths, kind } = (value ?? {}) as { paths?: unknown; kind?: unknown }
+    if (!Array.isArray(paths) || !paths.every((path) => typeof path === 'string')) {
+      throw new Error('Invalid paths')
+    }
+    return readPicked(paths, kindOf(kind))
+  })
+
+  handle('clipboard:writeText', (value) => {
+    if (typeof value !== 'string' || value.length > MAX_CLIPBOARD_TEXT) throw new Error('Invalid text')
+    return clipboard.writeText(value)
+  })
+
+  handle('window:setUnsaved', (value, event) => {
+    const window = windowOf(event)
+    if (window) setUnsaved(window, value)
+  })
+  // The user has said what to do with their changes.
+  handle('window:close', (_value, event) => windowOf(event)?.destroy())
+
+  for (const [area, handlers] of Object.entries(areas)) {
+    for (const [name, handler] of Object.entries(handlers as Handlers<Record<string, () => Promise<unknown>>>)) {
+      handle(`${area}:${name}`, (value, event) =>
+        handler(value, {
+          window: windowOf(event),
+          send: (what, payload) => {
+            if (!event.sender.isDestroyed()) event.sender.send(`feature:${area}:${what}`, payload)
+          }
+        })
+      )
+    }
+  }
 
   // The page has asked the user already; the address is still checked here.
   handle('links:open', (value) => {

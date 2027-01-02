@@ -9,7 +9,7 @@ const HOST = 'studio'
 export const APP_URL = `${APP_SCHEME}://${HOST}/index.html`
 
 const PAGE_POLICY =
-  "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 // For a worker. PDF.js decodes some images with WebAssembly.
 const SCRIPT_POLICY =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'"
@@ -22,6 +22,7 @@ const TYPES: Record<string, string> = {
   '.wasm': 'application/wasm',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.gz': 'application/gzip',
   '.ttf': 'font/ttf',
   '.woff2': 'font/woff2'
 }

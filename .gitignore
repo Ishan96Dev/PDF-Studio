@@ -6,3 +6,4 @@ release/
 out/
 test-results/
 playwright-report/
+.superpowers/

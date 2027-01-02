@@ -38,7 +38,7 @@ function Details({ session }: { session: Session }) {
   // Still on its way, which is not the same as not set.
   const from = (value: string): string => (data || failed ? value : '…')
   return (
-    <dl className={styles.details}>
+    <dl className={styles.details} data-selectable>
       <Row label="Name">{readable(name)}</Row>
       <Row label="Title">{from(text(info.Title))}</Row>
       <Row label="Author">{from(text(info.Author))}</Row>

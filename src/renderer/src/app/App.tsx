@@ -1,8 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useSessions } from '../doc/session'
+import '../features'
+import { registry } from '../features/registry'
 import { CommandPalette, Toaster, toast } from '../ui'
 import { AppearanceDialog } from './AppearanceDialog'
+import { BusyDialog } from './busy'
+import { requestWindowClose } from './closing'
 import { openAll, useCommands, useShortcuts, useUi } from './commands'
+import { ConfirmDialog } from './confirm'
 import { DropTarget } from './DropTarget'
 import { Home } from './Home'
 import { Loading } from './Loading'
@@ -35,6 +40,25 @@ function useOpenedByMain(): void {
   }, [])
 }
 
+// The main process asks before closing a window that has unsaved changes.
+function useUnsaved(): void {
+  useEffect(() => {
+    let told = false
+    const tell = (): void => {
+      const unsaved = useSessions.getState().sessions.some((session) => session.dirty)
+      if (unsaved !== told) void window.studio.setUnsaved((told = unsaved)).catch(console.error)
+    }
+    const stop = useSessions.subscribe(tell)
+    const stopAsking = window.studio.onCloseRequest(() => void requestWindowClose().catch(console.error))
+    // For the end to end tests; never in the installed app.
+    if (window.studio.testing) void import('./testing').catch(console.error)
+    return () => {
+      stop()
+      stopAsking()
+    }
+  }, [])
+}
+
 export function App() {
   const [gallery, setGallery] = useState(false)
   const hasDocuments = useSessions((s) => s.sessions.length > 0)
@@ -43,6 +67,9 @@ export function App() {
   const commands = useCommands()
   useShortcuts()
   useOpenedByMain()
+  useUnsaved()
+  // A task that works with no document stays on show without one.
+  const standalone = useSessions((s) => registry.tasks.get(s.task)?.standalone === true)
 
   useEffect(() => {
     if (!import.meta.env.DEV) return
@@ -66,8 +93,8 @@ export function App() {
         ) : (
           <>
             {hasDocuments && <TabBar />}
-            {active ? (
-              <Workspace session={active} />
+            {active || standalone ? (
+              <Workspace session={active ?? null} />
             ) : (
               <main className="canvas">
                 <Home />
@@ -82,6 +109,11 @@ export function App() {
       <AppearanceDialog />
       <PasswordDialog />
       <PrintDialog />
+      <ConfirmDialog />
+      <BusyDialog />
+      {registry.dialogs.map((Dialog, i) => (
+        <Dialog key={i} />
+      ))}
       <Toaster />
     </div>
   )

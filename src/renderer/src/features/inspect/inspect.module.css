@@ -1,0 +1,411 @@
+.view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--s4);
+  min-height: 0;
+  padding: var(--s6);
+  overflow: auto;
+}
+
+.view > * {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--home-width);
+  margin-inline: auto;
+}
+
+.intro h1 {
+  margin: 0;
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-title);
+}
+
+.intro p {
+  margin: var(--s1) 0 0;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s4);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--s5);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.lead,
+.muted {
+  margin: 0;
+  line-height: var(--s5);
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s3);
+  max-width: 100%;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: var(--s4);
+}
+
+.empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+  padding: var(--s8) var(--s4);
+  border: var(--border-width) dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.empty p {
+  margin: 0;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+}
+
+.pair figure {
+  margin: 0;
+}
+
+.pair figcaption,
+.caption {
+  margin: 0 0 var(--s2);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-title);
+}
+
+.page {
+  position: relative;
+}
+
+/* Until the page is drawn it keeps the shape of paper. */
+.sheet {
+  min-height: var(--thumb-width);
+  background: var(--paper);
+  box-shadow: var(--shadow-page);
+}
+
+.sheet canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pager {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+}
+
+.files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.files li {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: var(--s1) var(--s2) var(--s1) var(--s3);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.number {
+  min-width: var(--s6);
+  color: var(--text-muted);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.compare > .empty {
+  margin: var(--s4);
+}
+
+.pickers {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-bottom: var(--border-width) solid var(--border);
+  background: var(--surface);
+  --field-width: 200px;
+}
+
+.results {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.sides {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3) var(--s4);
+}
+
+.columns {
+  display: flex;
+  flex: 1;
+  gap: var(--s3);
+  min-height: 0;
+}
+
+.column {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.changes {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--s2);
+  box-sizing: border-box;
+  width: var(--side-width);
+  min-height: 0;
+  padding: var(--s3);
+  overflow-y: auto;
+  border-left: var(--border-width) solid var(--border);
+  background: var(--surface);
+}
+
+.changes h2 {
+  margin: 0;
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-title);
+}
+
+.changes ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s1);
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration);
+}
+
+.item:hover {
+  background: var(--hover);
+}
+
+.item:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.item[aria-current],
+.item[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.itemTitle {
+  font-weight: var(--font-weight-control);
+  overflow-wrap: anywhere;
+}
+
+.itemDetail {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.badge {
+  padding: 0 var(--s2);
+  border: var(--border-width) solid currentColor;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  line-height: var(--s4);
+}
+
+.badge[data-tone='added'] {
+  color: var(--success);
+}
+
+.badge[data-tone='removed'],
+.badge[data-tone='problem'] {
+  color: var(--danger);
+}
+
+.badge[data-tone='changed'],
+.badge[data-tone='warning'] {
+  color: var(--accent);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.group h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: var(--s2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-title);
+  text-transform: uppercase;
+}
+
+.explain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s2) var(--s1) 0;
+}
+
+.explain p {
+  margin: 0;
+  font-size: var(--font-size-small);
+  line-height: var(--s5);
+  overflow-wrap: anywhere;
+}
+
+/* A place on a page, marked over it without hiding what is there. */
+.mark {
+  position: absolute;
+  box-sizing: border-box;
+  border: var(--border-width) solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  pointer-events: none;
+}
+
+.mark[data-tone='added'] {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 24%, transparent);
+}
+
+.mark[data-tone='removed'] {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 24%, transparent);
+}
+
+.mark[data-selected] {
+  outline: var(--focus-width) solid var(--danger);
+  outline-offset: var(--focus-offset);
+}
+
+@media (forced-colors: active) {
+  .mark {
+    forced-color-adjust: none;
+    border: var(--focus-width) solid Highlight;
+    background: transparent;
+  }
+
+  .mark[data-tone='added'],
+  .mark[data-tone='removed'] {
+    border-color: Highlight;
+    background: transparent;
+  }
+
+  /* Removed text is told from added by more than colour. */
+  .mark[data-tone='removed'] {
+    border-style: dashed;
+  }
+
+  .item[aria-current],
+  .item[aria-expanded='true'] {
+    outline: var(--focus-width) solid Highlight;
+  }
+}

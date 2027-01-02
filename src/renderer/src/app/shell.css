@@ -70,3 +70,23 @@ body {
   width: calc(var(--control-height) - var(--s2));
   height: calc(var(--control-height) - var(--s2));
 }
+
+/* Repeated to outrank Button's own size. */
+.title-actions > button.title-ask {
+  height: calc(var(--control-height) - var(--s2));
+  padding: 0 var(--s3);
+}
+
+.title-actions > button.title-ask[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* The window's own furniture is not text to be selected or copied. */
+.app {
+  user-select: none;
+}
+
+.app :is(input, textarea, [contenteditable], [data-selectable]) {
+  user-select: text;
+}

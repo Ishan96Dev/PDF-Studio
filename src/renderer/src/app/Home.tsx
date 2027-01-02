@@ -1,9 +1,11 @@
-import { BookOpen, ChevronRight, FileText, FolderOpen } from 'lucide-react'
+import { BookOpen, ChevronRight, FileText, FlaskConical, FolderOpen } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { RecentFile } from '../../../shared/api'
 import { useRecents, useSessions } from '../doc/session'
 import { Button, SearchBox, toast } from '../ui'
+import { registry, type JobDef } from '../features/registry'
 import { openFiles } from './commands'
+import { runJobCard } from './jobs'
 import styles from './Home.module.css'
 
 const date = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -29,6 +31,59 @@ function Recent({ file }: { file: RecentFile }) {
         </span>
         <span className={styles.date}>{date.format(file.openedAt)}</span>
         <ChevronRight className={styles.go} aria-hidden="true" />
+      </button>
+    </li>
+  )
+}
+
+async function openSample(): Promise<void> {
+  try {
+    const { samplePacket } = await import('./sample')
+    await useSessions.getState().openBytes('Sample tenancy packet.pdf', await samplePacket())
+  } catch (error) {
+    console.error(error)
+    toast('The sample could not be made.', 'error')
+  }
+}
+
+// A job as a large card that takes a click or dropped files.
+function Job({ job }: { job: JobDef }) {
+  const [over, setOver] = useState(false)
+  const { id, title, blurb, icon: Icon } = job
+  const run = (dropped?: File[]): void =>
+    void runJobCard(job, dropped).catch((error) => {
+      console.error(error)
+      toast((error as Error).message, 'error')
+    })
+  return (
+    <li>
+      <button
+        type="button"
+        className={styles.job}
+        data-drop-card={id}
+        data-over={over || undefined}
+        onClick={() => run()}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return
+          event.preventDefault()
+          setOver(true)
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false)
+        }}
+        onDrop={(event) => {
+          event.preventDefault()
+          // The window would open them as documents.
+          event.stopPropagation()
+          setOver(false)
+          run([...event.dataTransfer.files])
+        }}
+      >
+        <span className={styles.tile} aria-hidden="true">
+          <Icon />
+        </span>
+        <span className={styles.jobTitle}>{title}</span>
+        <span className={styles.blurb}>{blurb}</span>
       </button>
     </li>
   )
@@ -63,8 +118,22 @@ export function Home() {
           <kbd>Ctrl</kbd>
           <kbd>O</kbd>
         </span>
+        <Button label="Try with a sample" icon={<FlaskConical />} onClick={() => void openSample()} />
         <Button variant="primary" label="Open PDF" icon={<FolderOpen />} onClick={openFiles} />
       </section>
+
+      {registry.jobs.length > 0 && (
+        <section className={styles.tools} aria-labelledby="home-tools">
+          <h2 id="home-tools" className={styles.heading}>
+            Tools
+          </h2>
+          <ul className={styles.jobs} aria-label="Tools">
+            {registry.jobs.map((job) => (
+              <Job key={job.id} job={job} />
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className={styles.recents} aria-labelledby="recent-files">
         <div className={styles.bar}>

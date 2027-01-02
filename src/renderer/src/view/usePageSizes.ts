@@ -10,34 +10,39 @@ const sizeOf = async (doc: PDFDocumentProxy, number: number): Promise<Size> => {
   return { w: width, h: height }
 }
 
+// Every page's size, read and remembered ahead of being shown.
+export async function readPageSizes(doc: PDFDocumentProxy, first?: (guess: Size[]) => void): Promise<Size[]> {
+  const done = known.get(doc)
+  if (done) return done
+  const one = await sizeOf(doc, 1)
+  const guess = Array.from({ length: doc.numPages }, () => one)
+  first?.(guess)
+  const all = [one]
+  for (let from = 2; from <= doc.numPages && !doc.loadingTask?.destroyed; from += BATCH) {
+    const count = Math.min(BATCH, doc.numPages - from + 1)
+    const batch = Array.from({ length: count }, (_, i) => sizeOf(doc, from + i).catch(() => one))
+    all.push(...(await Promise.all(batch)))
+  }
+  if (all.length < doc.numPages) return guess
+  // The same array if no page differs, so nothing is laid out again.
+  const sizes = all.every((size) => size.w === one.w && size.h === one.h) ? guess : all
+  known.set(doc, sizes)
+  return sizes
+}
+
 // Every page's size in points, as the file turns it. The first page stands for
 // all of them until the rest have been read.
 export function usePageSizes(doc: PDFDocumentProxy): Size[] | null {
-  const [sizes, setSizes] = useState(() => known.get(doc) ?? null)
+  const [read, setRead] = useState<{ doc: PDFDocumentProxy; sizes: Size[] } | null>(null)
   useEffect(() => {
-    if (known.has(doc)) return setSizes(known.get(doc)!)
     let left = false
-    void (async () => {
-      const first = await sizeOf(doc, 1)
-      if (left) return
-      const guess = Array.from({ length: doc.numPages }, () => first)
-      setSizes(guess)
-      const all = [first]
-      for (let from = 2; from <= doc.numPages && !left; from += BATCH) {
-        const count = Math.min(BATCH, doc.numPages - from + 1)
-        const batch = Array.from({ length: count }, (_, i) => sizeOf(doc, from + i).catch(() => first))
-        all.push(...(await Promise.all(batch)))
-      }
-      if (left) return
-      // Laid out again only if some page differs.
-      const same = all.every((size) => size.w === first.w && size.h === first.h)
-      known.set(doc, same ? guess : all)
-      if (!same) setSizes(all)
-    })().catch((error) => {
+    const show = (sizes: Size[]): void => void (left || setRead({ doc, sizes }))
+    readPageSizes(doc, show)
+      .then(show)
       // Closing the tab takes the document away mid-read.
-      if (!left) console.error(error)
-    })
+      .catch((error) => !left && console.error(error))
     return () => void (left = true)
   }, [doc])
-  return sizes
+  // Never the sizes of another document.
+  return known.get(doc) ?? (read?.doc === doc ? read.sizes : null)
 }

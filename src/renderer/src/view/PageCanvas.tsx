@@ -1,5 +1,6 @@
 import { TextLayer, type PDFDocumentProxy } from 'pdfjs-dist'
 import { memo, useEffect, useRef, useState } from 'react'
+import { TaskOverlay } from '../features/overlay'
 import { FindLayer } from './FindLayer'
 import { LinkLayer } from './LinkLayer'
 import { PagePicture } from './PagePicture'
@@ -64,6 +65,7 @@ export const PageCanvas = memo(function PageCanvas(props: Props) {
       <div ref={text} className={`textLayer ${styles.text}`} />
       <FindLayer sessionId={sessionId} number={number} spans={spans} />
       <LinkLayer sessionId={sessionId} doc={doc} number={number} rotation={rotation} />
+      <TaskOverlay sessionId={sessionId} number={number} scale={scale} rotation={rotation} />
     </div>
   )
 })

@@ -7,6 +7,7 @@ import { ReaderView } from './ReaderView'
 import { Ruler, UnitToggle } from './Rulers'
 import { stepPage, useView } from './state'
 import { useTools } from './tools'
+import { useCopyText, useFocusPages, useScrollKeys, useSelectedPages } from './usePageInput'
 import { usePageSizes } from './usePageSizes'
 
 // CSS pixels in a point.
@@ -14,9 +15,10 @@ const PER_POINT = 96 / 72
 
 // Where the view is in a document: the page, how far into it (and how tall it
 // was then), and how far along the width the middle of the view is. Kept while
-// the view is away, on another tab or in reader view, and gone with the document.
+// the view is away, on another tab or in reader view, or the document is
+// edited, and gone with the tab.
 type Anchor = { page: number; into: number; height: number; along: number; jump: number }
-const anchors = new WeakMap<Session['doc'], Anchor>()
+const anchors = new WeakMap<object, Anchor>()
 
 // The spacing between and around pages, from the theme's grid.
 function spacing(): { gap: number; pad: number } {
@@ -28,11 +30,24 @@ function spacing(): { gap: number; pad: number } {
 export function PageView({ sessionId }: { sessionId: string }) {
   const session = useSessions((s) => s.sessions.find((x) => x.id === sessionId))
   if (!session) return null
-  return session.reader ? <ReaderView session={session} /> : <Pages session={session} />
+  return <Document session={session} />
+}
+
+function Document({ session }: { session: Session }) {
+  useFocusPages()
+  useScrollKeys(session.id)
+  useCopyText(session.doc)
+  // The reader keeps each page's text, so a changed document starts it again.
+  return session.reader ? <ReaderView key={session.revision} session={session} /> : <Pages session={session} />
 }
 
 function Pages({ session }: { session: Session }) {
   const { id, doc, layout, rotation, page } = session
+  // Stays the same through edits of the document.
+  const anchorKey: object = session.history ?? doc
+  // Another task's tools are its own.
+  const tool = useSessions((s) => (s.task === 'read' ? session.tool : 'select'))
+  const held = useSelectedPages()
   const sizes = usePageSizes(doc)
   const rulers = useView((s) => s.rulers)
   const jump = useView((s) => s.jumps[id] ?? 0)
@@ -81,7 +96,7 @@ function Pages({ session }: { session: Session }) {
     zoom = clampZoom(fitScale(target, room, session.zoom, layout) / PER_POINT)
   }
   const scale = zoom * PER_POINT
-  const { selection, handlers } = useTools(session.tool, scale)
+  const { selection, handlers } = useTools(tool, scale)
 
   useEffect(() => {
     if (ready) useView.setState(({ zoom: all }) => ({ zoom: { ...all, [id]: zoom } }))
@@ -103,11 +118,11 @@ function Pages({ session }: { session: Session }) {
   const offsetX = (width - total.w) / 2
 
   // Put back after a zoom, a resize, a turn or a return to this document.
-  const anchor = useRef(anchors.get(doc) ?? { page, into: -pad, height: 0, along: 0.5, jump })
+  const anchor = useRef(anchors.get(anchorKey) ?? { page, into: -pad, height: 0, along: 0.5, jump })
   const last = useRef({ left: -1, top: -1 })
   const keep = (next: Anchor): void => {
     anchor.current = next
-    anchors.set(doc, next)
+    anchors.set(anchorKey, next)
   }
 
   useLayoutEffect(() => {
@@ -192,14 +207,14 @@ function Pages({ session }: { session: Session }) {
         aria-label="Pages"
         tabIndex={0}
         data-night={session.night || undefined}
-        data-tool={session.tool}
+        data-tool={tool}
         onScroll={onScroll}
         onKeyDown={onKeyDown}
         {...handlers}
       >
         <div className={styles.sheet} style={{ width, height }}>
           {boxes
-            .filter((box) => near.has(box.page))
+            .filter((box) => near.has(box.page) || held.includes(box.page))
             .map((box) => (
               <PageCanvas
                 key={box.page}

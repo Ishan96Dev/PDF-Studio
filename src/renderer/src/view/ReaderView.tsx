@@ -19,7 +19,9 @@ function ReaderPage({ doc, number, near }: { doc: PDFDocumentProxy; number: numb
 
   return (
     <section className={styles.section} data-page={number} aria-label={`Page ${number}`}>
-      <span className={styles.number}>Page {number}</span>
+      <span className={styles.number} data-page-label>
+        Page {number}
+      </span>
       {blocks?.map((block, i) => (block.heading ? <h2 key={i}>{block.text}</h2> : <p key={i}>{block.text}</p>))}
       {blocks?.length === 0 && <p className={styles.empty}>No text on this page.</p>}
     </section>

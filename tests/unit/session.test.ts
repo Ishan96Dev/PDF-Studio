@@ -201,3 +201,24 @@ describe('sessions', () => {
     expect(state().sessions[0]).toMatchObject({ page: 2, rotation: 90, name: 'a.pdf' })
   })
 })
+
+describe('asking for a password', () => {
+  it('asks no more once cancelled while a password was being tried', async () => {
+    let ask!: (retry: boolean) => Promise<string | null>
+    load.mockImplementationOnce(async (_data, given, signal: AbortSignal) => {
+      ask = given
+      await given(false)
+      return new Promise((_, reject) => {
+        if (signal.aborted) reject(new Cancelled())
+        signal.addEventListener('abort', () => reject(new Cancelled()))
+      })
+    })
+    const opening = state().open(file('C:\\locked.pdf'))
+    await vi.waitFor(() => expect(prompt()).not.toBeNull())
+    prompt()!.answer('wrong')
+    prompt()!.cancel()
+    await expect(ask(true)).resolves.toBeNull()
+    expect(prompt()).toBeNull()
+    await opening
+  })
+})

@@ -62,6 +62,7 @@
   transform-origin: 0 0;
   text-size-adjust: none;
   forced-color-adjust: none;
+  user-select: text;
   --scale-round-x: 1px;
   --scale-round-y: 1px;
   --min-font-size: 1;

@@ -3,6 +3,9 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
 export class PasswordCancelled extends Error {}
 
+// A worker stuck on a file never finishes tidying up.
+const TIDY_TIME = 1000
+
 // Copied next to the page by the build (see electron.vite.config.ts).
 const bundled = (folder: string): string => new URL(`pdfjs/${folder}/`, document.baseURI).href
 
@@ -28,9 +31,12 @@ export async function loadPdf(
   // task.destroy() is how the document is closed; it must take the worker too.
   const destroy = task.destroy.bind(task)
   task.destroy = async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      await destroy()
+      // Asked politely, then stopped whether it has answered or not.
+      await Promise.race([destroy(), new Promise((resolve) => (timer = setTimeout(resolve, TIDY_TIME)))])
     } finally {
+      clearTimeout(timer)
       worker.destroy()
       port.terminate()
     }
@@ -45,12 +51,19 @@ export async function loadPdf(
   }
 
   // Two ways the task may never settle: the user gives up, or the worker never starts.
+  let listening = (): void => {}
   const stopped = new Promise<never>((_, reject) => {
-    signal?.addEventListener('abort', () => reject(new PasswordCancelled()))
-    port.addEventListener('error', () => {
+    const abort = (): void => reject(new PasswordCancelled())
+    const failed = (): void => {
       port.terminate()
       reject(new Error('The PDF engine failed to start.'))
-    })
+    }
+    signal?.addEventListener('abort', abort)
+    port.addEventListener('error', failed)
+    listening = () => {
+      signal?.removeEventListener('abort', abort)
+      port.removeEventListener('error', failed)
+    }
   })
 
   try {
@@ -59,5 +72,7 @@ export async function loadPdf(
     // Not awaited: a worker that has failed would never answer.
     void task.destroy().catch(console.error)
     throw cancelled || signal?.aborted ? new PasswordCancelled() : error
+  } finally {
+    listening()
   }
 }

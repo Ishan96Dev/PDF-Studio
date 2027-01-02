@@ -4,7 +4,8 @@ import { create } from 'zustand'
 // Below this width the side panels start collapsed.
 export const WIDE = '(min-width: 1200px)'
 
-export type RightTab = 'find' | 'properties' | 'options'
+// 'task' is the chosen task's own panel.
+export type RightTab = 'task' | 'find' | 'properties' | 'options'
 
 // What the user chose, kept while moving between tabs.
 export const usePanelChoice = create<{

@@ -98,6 +98,7 @@
   text-align: center;
 }
 
+.tools,
 .recents {
   display: flex;
   flex-direction: column;
@@ -203,4 +204,61 @@
 
 .date {
   flex: none;
+}
+
+.jobs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--field-width), 1fr));
+  gap: var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jobs li {
+  display: flex;
+}
+
+.job {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s5);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--duration),
+    border-color var(--duration);
+}
+
+.job:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+
+.job:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.job[data-over] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.jobTitle {
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-title);
+}
+
+.blurb {
+  color: var(--text-muted);
 }

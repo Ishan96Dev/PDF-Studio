@@ -2,11 +2,13 @@ import { FileText, House, Plus, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type WheelEvent } from 'react'
 import { useSessions } from '../doc/session'
 import { IconButton } from '../ui'
+import { requestClose } from './closing'
 import { openFiles, showDocument, showHome } from './commands'
 import styles from './TabBar.module.css'
 
 export function TabBar() {
-  const { sessions, activeId, close } = useSessions()
+  const { sessions, activeId } = useSessions()
+  const close = (id: string): void => void requestClose(id).catch(console.error)
 
   const strip = useRef<HTMLDivElement>(null)
 
@@ -70,11 +72,12 @@ export function TabBar() {
               className={styles.tab}
               aria-selected={session.id === activeId}
               tabIndex={session.id === focusable ? 0 : -1}
-              title={session.path}
+              title={session.path || session.name}
               onClick={() => showDocument(session.id)}
             >
               <FileText className={styles.icon} aria-hidden="true" />
               <span className={styles.name}>{session.name}</span>
+              {session.dirty && <span className={styles.dirty} role="img" aria-label="Unsaved changes" />}
             </button>
             <IconButton
               className={styles.close}

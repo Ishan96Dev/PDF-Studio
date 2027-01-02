@@ -1,0 +1,250 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.section + .section {
+  padding-top: var(--s4);
+  border-top: var(--border-width) solid var(--border);
+}
+
+.heading {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-title);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.stack > button {
+  flex: none;
+  justify-content: flex-start;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.item span,
+.item label {
+  min-width: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0;
+  padding: var(--s3);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s1) var(--s3);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--text-muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.good {
+  color: var(--success);
+}
+
+.bad {
+  color: var(--danger);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--s1);
+}
+
+.form > button {
+  align-self: flex-start;
+  flex: none;
+}
+
+/* Fields or ticks side by side, so a long dialog stays short. */
+.three,
+.two {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s2);
+}
+
+.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.three > div {
+  width: 100%;
+}
+
+.area {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--thumb-width);
+  padding: var(--s2) var(--control-padding);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+.area:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+}
+
+/* Over a page. */
+.surface {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.box {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: var(--focus-width) dashed var(--accent);
+  background: var(--accent-soft);
+  font: inherit;
+}
+
+.hit {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.hit:hover,
+.hit:focus-visible {
+  background: var(--accent-soft-hover);
+  outline: none;
+  border-style: solid;
+}
+
+.quiet {
+  border-color: transparent;
+  background: transparent;
+}
+
+.chosen {
+  border-style: solid;
+  cursor: move;
+  touch-action: none;
+}
+
+.redact {
+  border: var(--focus-width) solid var(--danger);
+  background: color-mix(in srgb, var(--paper-ink) 70%, transparent);
+}
+
+.mask {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: var(--focus-width) solid var(--danger);
+  opacity: 0.85;
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+
+/* The mask's label, readable on whatever colour was chosen. */
+.tag {
+  padding: 0 var(--s1);
+  background: var(--paper);
+  color: var(--paper-ink);
+}
+
+.blur {
+  border: var(--focus-width) solid var(--danger);
+  background: color-mix(in srgb, var(--paper-ink) 25%, transparent);
+  backdrop-filter: blur(var(--s1));
+}
+
+.suggested {
+  border: var(--focus-width) dotted var(--danger);
+  background: var(--accent-soft);
+}
+
+.handle {
+  position: absolute;
+  right: calc(var(--s2) * -1);
+  bottom: calc(var(--s2) * -1);
+  width: var(--s4);
+  height: var(--s4);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+@media (forced-colors: active) {
+  .box {
+    border-color: Highlight;
+  }
+
+  .quiet:not(:hover, :focus-visible) {
+    border-color: transparent;
+  }
+
+  .handle {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

@@ -1,7 +1,8 @@
-import { app, BrowserWindow, Menu, nativeTheme, protocol, session, type TitleBarOverlay } from 'electron'
+import { app, BrowserWindow, dialog, Menu, nativeTheme, protocol, session, type TitleBarOverlay } from 'electron'
 import { join, resolve } from 'node:path'
 import tokensCss from '../renderer/src/theme/tokens.css?raw'
 import { themeTokens } from '../shared/tokens'
+import { hasUnsaved, setUnsaved } from './closeGuard'
 import { pdfPathsFromArgv, queueFiles } from './files'
 import { registerIpc } from './ipc'
 import { clearPrintFiles, removePrintFilesSync } from './print'
@@ -41,11 +42,32 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       sandbox: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      // Lets the end to end tests drive edits. Never in the installed app.
+      additionalArguments: app.isPackaged ? [] : ['--studio-testing']
     }
   })
 
   window.once('ready-to-show', () => window.show())
+
+  window.on('close', (event) => {
+    if (!hasUnsaved(window)) return
+    event.preventDefault()
+    window.webContents.send('window:close-request')
+  })
+  // A page that has crashed is started again, and says nothing of what it held.
+  window.webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit' || window.isDestroyed()) return
+    // Nothing is left to ask about.
+    setUnsaved(window, false)
+    const options = {
+      type: 'error' as const,
+      title: 'PDF Studio',
+      message: 'PDF Studio ran into a problem and will reload.',
+      detail: 'Open your files again. Changes that were not saved are lost.'
+    }
+    void dialog.showMessageBox(window, options).then(() => !window.isDestroyed() && window.reload())
+  })
 
   // A reload navigates to the current URL and is allowed; anything else is not.
   window.webContents.on('will-navigate', (event) => {

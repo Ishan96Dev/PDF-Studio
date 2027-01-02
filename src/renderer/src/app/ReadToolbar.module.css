@@ -3,7 +3,10 @@
   display: flex;
   flex: none;
   align-items: center;
-  justify-content: center;
+  /* Too many tools for the room scroll rather than spill. */
+  justify-content: safe center;
+  overflow-x: auto;
+  scrollbar-width: none;
   gap: var(--s2);
   box-sizing: border-box;
   height: var(--tabbar-height);
@@ -14,6 +17,8 @@
 
 .group {
   display: flex;
+  flex: none;
+  align-items: center;
   gap: var(--s1);
 }
 

@@ -17,3 +17,52 @@
   flex-direction: column;
   min-height: 0;
 }
+
+.panel,
+.ask {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 0;
+  border-left: var(--border-width) solid var(--border);
+  background: var(--surface);
+}
+
+.panel {
+  gap: var(--s3);
+  width: var(--side-width);
+  padding: var(--s4);
+  overflow-y: auto;
+}
+
+.ask {
+  width: var(--ask-width);
+}
+
+.askHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  height: var(--tabbar-height);
+  padding: 0 var(--s2) 0 var(--s4);
+  border-bottom: var(--border-width) solid var(--border);
+}
+
+.askHeader h2 {
+  margin: 0;
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-title);
+}
+
+.askBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--s3);
+  min-height: 0;
+  padding: var(--s4);
+  overflow-y: auto;
+}

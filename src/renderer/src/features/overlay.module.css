@@ -1,0 +1,7 @@
+.overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* Text below stays selectable; an overlay asks for the mouse where it needs it. */
+  pointer-events: none;
+}
