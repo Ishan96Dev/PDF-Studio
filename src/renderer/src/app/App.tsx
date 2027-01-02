@@ -7,6 +7,7 @@ import { DropTarget } from './DropTarget'
 import { Home } from './Home'
 import { Loading } from './Loading'
 import { PasswordDialog } from './PasswordDialog'
+import { PrintDialog } from './PrintDialog'
 import { TabBar } from './TabBar'
 import { TitleBar } from './TitleBar'
 import { Workspace } from './Workspace'
@@ -80,6 +81,7 @@ export function App() {
       <CommandPalette open={palette} onClose={() => useUi.setState({ palette: false })} commands={commands} />
       <AppearanceDialog />
       <PasswordDialog />
+      <PrintDialog />
       <Toaster />
     </div>
   )

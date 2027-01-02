@@ -1,9 +1,10 @@
 // Where the pages go in the Read view. Sizes are page sizes as shown (already
 // turned if the view is rotated). `scale` is CSS pixels per unit of size: for
 // PDF points that is the zoom times 96/72. Pages are numbered from 1.
+import type { Size } from '../../../shared/api'
 import type { Session } from '../doc/session'
 
-export type Size = { w: number; h: number }
+export type { Size }
 export type Box = { page: number; x: number; y: number; w: number; h: number }
 
 type Mode = Session['layout']

@@ -4,6 +4,7 @@ import tokensCss from '../renderer/src/theme/tokens.css?raw'
 import { themeTokens } from '../shared/tokens'
 import { pdfPathsFromArgv, queueFiles } from './files'
 import { registerIpc } from './ipc'
+import { clearPrintFiles } from './print'
 
 // The native caption buttons are drawn outside the page, so they cannot use CSS
 // variables. Their colours come from the same tokens file.
@@ -69,7 +70,8 @@ function start(): void {
   app.on('second-instance', (_event, argv, workingDirectory) => {
     queueFromArgv(argv, workingDirectory)
     // Before the window exists, the page takes the queue when it starts.
-    const [window] = BrowserWindow.getAllWindows()
+    // The hidden print window has a parent; the app's window has none.
+    const window = BrowserWindow.getAllWindows().find((each) => !each.getParentWindow())
     if (!window) return
     if (window.isMinimized()) window.restore()
     window.focus()
@@ -85,6 +87,7 @@ function start(): void {
     )
     session.defaultSession.setPermissionCheckHandler(() => false)
     registerIpc()
+    void clearPrintFiles()
     createWindow()
   })
 

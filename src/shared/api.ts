@@ -14,6 +14,9 @@ export type OpenFailure = { name: string; message: string }
 
 export type OpenResult = { files: OpenedFile[]; errors: OpenFailure[] }
 
+// A page's size in points.
+export type Size = { w: number; h: number }
+
 // The bridge the preload script exposes to the renderer. Later tasks add members.
 export interface StudioApi {
   getAppearance(): Promise<Appearance>
@@ -37,6 +40,11 @@ export interface StudioApi {
   toggleFullScreen(): Promise<void>
   // Puts a PNG on the clipboard; rejects anything else.
   copyImage(png: Uint8Array): Promise<void>
+  // Prints PNG pages of these sizes through the system's print dialog. Resolves
+  // false if cancelled.
+  print(pages: Uint8Array[], sizes: Size[]): Promise<boolean>
+  // Stops a print that has not reached the system's dialog yet.
+  cancelPrint(): Promise<void>
 }
 
 declare global {

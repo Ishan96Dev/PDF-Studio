@@ -6,6 +6,7 @@ import {
   Info,
   Moon,
   MousePointer2,
+  Printer,
   RotateCw,
   Rows3,
   Ruler,
@@ -15,6 +16,7 @@ import type { KeyboardEvent } from 'react'
 import { useSessions, type Session } from '../doc/session'
 import { IconButton } from '../ui'
 import { useView } from '../view/state'
+import { showPrint } from './commands'
 import styles from './ReadToolbar.module.css'
 
 const LAYOUTS = [
@@ -106,6 +108,7 @@ export function ReadToolbar({
           disabled={reader}
           onClick={() => useView.setState({ rulers: !rulers })}
         />
+        <IconButton label="Print" icon={<Printer />} onClick={showPrint} />
         <IconButton label="Properties" icon={<Info />} pressed={properties} onClick={onProperties} />
       </div>
     </div>

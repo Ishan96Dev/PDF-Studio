@@ -9,10 +9,12 @@ import { stepZoom } from '../view/state'
 import { toolForKey } from '../view/tools'
 
 // Overlays that commands, buttons and shortcuts all open.
-export const useUi = create(() => ({ palette: false, appearance: false }))
+export const useUi = create(() => ({ palette: false, appearance: false, print: null as string | null }))
 
 export const showPalette = (): void => useUi.setState({ palette: true })
 export const showAppearance = (): void => useUi.setState({ appearance: true })
+// Holds the document asked about, whatever comes to the front meanwhile.
+export const showPrint = (): void => useUi.setState({ print: useSessions.getState().activeId })
 export const showHome = (): void => useSessions.setState({ activeId: null })
 export const showDocument = (id: string): void => useSessions.setState({ activeId: id })
 
@@ -44,6 +46,7 @@ export function useCommands(): Command[] {
       // Only what can be done right now is listed.
       ...(activeId
         ? [
+            { id: 'print', title: 'Print', keywords: ['printer'], run: showPrint },
             { id: 'find', title: 'Find in document', keywords: ['search'], run: showFind },
             { id: 'properties', title: 'Document properties', keywords: ['info', 'word count'], run: showProperties },
             { id: 'close', title: 'Close document', keywords: ['tab'], run: closeActive },
@@ -80,6 +83,7 @@ const findInDocument = (): void => {
 const shortcuts: Record<string, () => void> = {
   KeyF: findInDocument,
   KeyO: openFiles,
+  KeyP: showPrint,
   KeyW: closeActive,
   KeyK: showPalette
 }

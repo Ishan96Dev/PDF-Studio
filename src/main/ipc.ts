@@ -14,10 +14,11 @@ import {
 import { randomUUID } from 'node:crypto'
 import { rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { MAX_PIXELS, MAX_SIDE } from '../shared/images'
 import { MAX_SAVE_BYTES } from '../shared/limits'
 import { safeLink } from '../shared/links'
 import { openPaths, openRecent, removeRecent, safeFileName, takeQueued } from './files'
+import { pictureFrom } from './picture'
+import { cancelPrint, printPages } from './print'
 import { readRecents } from './recents'
 import { isAppearance, readSettings, writeSettings } from './settings'
 
@@ -33,19 +34,6 @@ const open = (paths: string[]): ReturnType<typeof openPaths> => openPaths(paths,
 
 // Room for the largest picture even if it hardly compresses.
 const MAX_IMAGE_BYTES = 80 * 1024 * 1024
-const PNG_START = Buffer.from('\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR', 'latin1')
-
-// A PNG the view could have made. Its size is read from the header, so that a
-// small file cannot ask for a huge picture to be decoded.
-function pictureFrom(value: unknown): Buffer | null {
-  if (!(value instanceof Uint8Array) || value.byteLength < 24 || value.byteLength > MAX_IMAGE_BYTES) return null
-  const bytes = Buffer.from(value.buffer, value.byteOffset, value.byteLength)
-  if (!bytes.subarray(0, PNG_START.length).equals(PNG_START)) return null
-  const width = bytes.readUInt32BE(16)
-  const height = bytes.readUInt32BE(20)
-  const fits = width > 0 && height > 0 && width <= MAX_SIDE && height <= MAX_SIDE && width * height <= MAX_PIXELS
-  return fits ? bytes : null
-}
 
 // Far longer than any real name; what is kept of it is much shorter.
 const MAX_NAME = 32 * 1024
@@ -140,12 +128,19 @@ export function registerIpc(): void {
   // The page may not write pictures itself: all web permissions are denied. What
   // goes on the clipboard is encoded again here, never the page's own bytes.
   handle('clipboard:writeImage', (value) => {
-    const bytes = pictureFrom(value)
+    const bytes = pictureFrom(value, MAX_IMAGE_BYTES)
     const image = bytes && nativeImage.createFromBuffer(bytes)
     if (!image || image.isEmpty()) throw new Error('Invalid image')
     const png = new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' })
     return clipboard.write([new ClipboardItem({ 'image/png': png })])
   })
+  // The pages are checked there; the window is the one that asked.
+  handle('print:run', (value, event) => {
+    const window = BrowserWindow.fromWebContents(event.sender)
+    if (!window) throw new Error('Untrusted sender')
+    return printPages(value, window)
+  })
+  handle('print:cancel', () => cancelPrint())
   // The page may not ask for full screen itself: all web permissions are denied.
   handle('window:toggleFullScreen', (_value, event) => {
     const window = BrowserWindow.fromWebContents(event.sender)

@@ -68,7 +68,9 @@ const studio: StudioApi = {
   saveAs: (name, data) => invoke('files:saveAs', { name, data }),
   openLink: (url) => invoke('links:open', url),
   toggleFullScreen: () => invoke('window:toggleFullScreen'),
-  copyImage: (png) => invoke('clipboard:writeImage', png)
+  copyImage: (png) => invoke('clipboard:writeImage', png),
+  print: (pages, sizes) => invoke('print:run', { pages, sizes }),
+  cancelPrint: () => invoke('print:cancel')
 }
 
 contextBridge.exposeInMainWorld('studio', studio)
