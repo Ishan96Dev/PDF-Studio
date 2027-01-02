@@ -18,7 +18,7 @@ import {
 import { openPdf } from '../../edit/pdf'
 import type { PdfRect } from '../overlay'
 import { invert, multiply, parseContent, splice, walk, type Matrix, type Op } from './content'
-import { collectGarbage, fromShown, name, ownResources, pageBox, pageContent, setPageContent, upright } from './pdfpage'
+import { collectGarbage, fromShown, name, ownResources, pageBox, pageContent, setPageContent, SPOKEN, upright } from './pdfpage'
 
 export type Family = 'sans' | 'serif' | 'mono'
 export type TextStyle = { size: number; color: string; family: Family; bold: boolean; italic: boolean }
@@ -108,9 +108,6 @@ function fillColor(fill: string) {
   return rgb(a, a, a)
 }
 
-// What marked content and the structure tree say in place of the drawn text.
-const SPOKEN = ['ActualText', 'Alt', 'E']
-
 // An inline property list without them, and the number that ties it to the tree.
 function inline(token: string): { token: string; mcid?: number; changed: boolean } {
   const parts = parseContent(`${token.slice(2, -2)} end`)[0].args
@@ -118,9 +115,11 @@ function inline(token: string): { token: string; mcid?: number; changed: boolean
   let mcid: number | undefined
   let changed = false
   for (let i = 0; i < parts.length; i += 2) {
-    if (SPOKEN.includes(parts[i].slice(1))) changed = true
+    // A name may be written with any of its letters as #xx.
+    const key = parts[i].slice(1).replace(/#([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    if (SPOKEN.includes(key)) changed = true
     else kept.push(parts[i], parts[i + 1])
-    if (parts[i] === '/MCID') mcid = Number(parts[i + 1])
+    if (key === 'MCID') mcid = Number(parts[i + 1])
   }
   return { token: `<<${kept.join(' ')}>>`, mcid, changed }
 }

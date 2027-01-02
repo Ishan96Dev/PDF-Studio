@@ -14,7 +14,7 @@ import {
   PDFString,
   type PDFObject
 } from '@cantoo/pdf-lib'
-import { trimResources } from '../features/protect/pdfpage'
+import { listsOf, trimResources } from '../features/protect/pdfpage'
 import { destinationOf } from './scrub'
 
 const name = PDFName.of
@@ -112,7 +112,17 @@ export async function copyPagesInto(dest: PDFDocument, source: PDFDocument, indi
     }
   })
   if (roots.size && form instanceof PDFDict) addFields(dest, [...roots], form, copier)
-  if (indices.length < pages.length) copies.forEach(trimResources)
+  // A page that cannot be read keeps its whole list, which must then hold
+  // nothing of the pages left behind.
+  const theirs = new Set(pages.flatMap((page, i) => (made.has(i) ? [] : listsOf(page.node.Resources()))))
+  if (theirs.size) {
+    copies.forEach((copy, n) => {
+      if (trimResources(copy) || !listsOf(pages[indices[n]].node.Resources()).some((list) => theirs.has(list))) return
+      throw new Error(
+        `Page ${indices[n] + 1} cannot be read and shares pictures and fonts with other pages, so it cannot be taken out on its own.`
+      )
+    })
+  }
   return copies
 }
 

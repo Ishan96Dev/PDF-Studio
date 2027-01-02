@@ -15,6 +15,7 @@ import {
   type PDFObject
 } from '@cantoo/pdf-lib'
 import { runEdit, runJob } from '../../src/renderer/src/edit/run'
+import { copyPagesInto } from '../../src/renderer/src/edit/copy'
 import { analyse } from '../../src/renderer/src/edit/passwords'
 import { compress, type Source } from '../../src/renderer/src/features/organize/core/compress'
 import { jpegOrientation, withoutExif } from '../../src/renderer/src/features/organize/core/images'
@@ -352,8 +353,21 @@ describe('lists shared from the page tree', () => {
     for (const node of await nodes(result.bytes)) expect(node.has(name('Resources'))).toBe(false)
   })
 
+  it('stop a page being deleted when another that shares them cannot be read', async () => {
+    const gone = runEdit(await inheriting(true), { type: 'organize.deletePages', pages: [2] })
+    await expect(gone).rejects.toThrow('cannot be deleted')
+  })
+
+  it('stop such a page being taken out without the others', async () => {
+    const source = await PDFDocument.load(await inheriting(true))
+    const out = await PDFDocument.create()
+    await expect(copyPagesInto(out, source, [0])).rejects.toThrow('cannot be taken out')
+    // With every page there is nothing of another to carry along.
+    await expect(copyPagesInto(await PDFDocument.create(), source, [0, 1, 2])).resolves.toHaveLength(3)
+  })
+
   it('are written on a page whose content cannot be read', async () => {
-    const result = await runEdit(await inheriting(true), { type: 'organize.deletePages', pages: [2] })
+    const result = await runEdit(await inheriting(true), { type: 'organize.reorder', order: [1, 2, 3] })
     const doc = await PDFDocument.load(result.bytes)
     const listed = doc.getPage(0).node.Resources()!.lookup(name('XObject'), PDFDict)
     expect(listed.has(name('Fm1'))).toBe(true)
@@ -373,7 +387,7 @@ async function tagged(): Promise<Uint8Array> {
     context.register(
       context.flateStream(
         [
-          `/Span <</MCID 0 /ActualText (INLINEWORDS) /Alt <${Buffer.from('HEXWORDS').toString('hex')}>>> BDC`,
+          `/Span <</MC#49D 0 /Actual#54ext (INLINEWORDS) /A#6Ct <${Buffer.from('HEXWORDS').toString('hex')}>>> BDC`,
           line(300, 'FIRSTLINE'),
           'EMC',
           '/Span /P0 BDC',
@@ -394,7 +408,7 @@ async function tagged(): Promise<Uint8Array> {
   const section = context.nextRef()
   const element = (words: string, mcid: number) =>
     context.register(
-      context.obj({ Type: 'StructElem', S: 'Span', P: section, Pg: page.ref, K: mcid, ActualText: PDFString.of(words) })
+      context.obj({ Type: 'StructElem', S: 'Span', P: section, Pg: page.ref, K: mcid, ActualText: PDFString.of(words), T: PDFString.of(`TITLE${words}`) })
     )
   context.assign(
     section,
@@ -423,7 +437,7 @@ describe('words repeated for screen readers', () => {
   it('go with a deleted line', async () => {
     const first = await runEdit(await tagged(), op(300, ''))
     let all = await contents(first.bytes)
-    for (const gone of ['FIRSTLINE', 'INLINEWORDS', 'HEXWORDS', 'TREEONE', 'SECTIONWORDS']) expect(all).not.toContain(gone)
+    for (const gone of ['FIRSTLINE', 'INLINEWORDS', 'HEXWORDS', 'TREEONE', 'SECTIONWORDS', 'TITLETREEONE']) expect(all).not.toContain(gone)
     for (const kept of ['KEPTWORDS', 'TREEKEPT', 'NAMEDWORDS', 'TREETWO']) expect(all).toContain(kept)
     all = await contents((await runEdit(first.bytes, op(250, ''))).bytes)
     for (const gone of ['SECONDLINE', 'NAMEDWORDS', 'TREETWO']) expect(all).not.toContain(gone)

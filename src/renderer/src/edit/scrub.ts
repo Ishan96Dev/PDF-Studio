@@ -14,7 +14,7 @@ import {
   type PDFDocument,
   type PDFObject
 } from '@cantoo/pdf-lib'
-import { trimResources } from '../features/protect/pdfpage'
+import { listsOf, SPOKEN, trimResources } from '../features/protect/pdfpage'
 
 const name = PDFName.of
 
@@ -85,12 +85,13 @@ export function scrub(doc: PDFDocument, before: Map<PDFRef, PDFDict> = new Map()
   }
   for (const [ref, node] of before) if (!live.has(ref)) dead.set(ref, node)
   if (dead.size) unlink(doc, dead)
-  unshare(doc, dead.size > 0)
+  unshare(doc, dead)
 }
 
 // A list on the page tree keeps what any page ever drew. Each page is given its
 // own, cut down to what it draws, and the shared ones go.
-function unshare(doc: PDFDocument, removed: boolean): void {
+function unshare(doc: PDFDocument, dead: Map<PDFRef, PDFDict>): void {
+  const removed = dead.size > 0
   const root = doc.catalog.Pages() as PDFDict
   const shared = [root, ...doc.context.enumerateIndirectObjects().map(([, object]) => object)].filter(
     (node): node is PDFDict =>
@@ -98,12 +99,21 @@ function unshare(doc: PDFDocument, removed: boolean): void {
   )
   // Lists shared between pages directly would keep a removed page's things too.
   if (!shared.length && !removed) return
-  for (const page of doc.getPages()) {
+  // What a removed page could draw with.
+  const theirs = new Set(
+    removed ? [...shared, ...dead.values()].flatMap((node) => listsOf(node.lookup(name('Resources')))) : []
+  )
+  doc.getPages().forEach((page, i) => {
     const inherited = page.node.Resources()
-    trimResources(page)
-    // A page that could not be read keeps the whole list, now as its own.
+    if (trimResources(page)) return
+    if (listsOf(inherited).some((list) => theirs.has(list))) {
+      throw new Error(
+        `Page ${i + 1} cannot be read and shares pictures and fonts with a removed page, so that page cannot be deleted.`
+      )
+    }
+    // Otherwise it keeps the whole list, now as its own.
     if (inherited && !page.node.has(name('Resources'))) page.node.set(name('Resources'), inherited)
-  }
+  })
   for (const node of shared) node.delete(name('Resources'))
 }
 
@@ -312,7 +322,7 @@ function scrubStructure(doc: PDFDocument, dead: Map<PDFRef, PDFDict>, gone: Set<
     const kept = kids.filter((kid) => stays(kid, page))
     if (kept.length !== kids.length) {
       value.set(name('K'), context.obj(kept))
-      for (const key of ['ActualText', 'Alt', 'E', 'T']) value.delete(name(key))
+      for (const key of SPOKEN) value.delete(name(key))
     }
     const empty = kids.length ? !kept.length : onDead(value.get(name('Pg')))
     if (empty && entry instanceof PDFRef) gone.add(entry)

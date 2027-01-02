@@ -112,16 +112,29 @@ function pruned(doc: PDFDocument, resources: PDFDict, content: string, seen: Set
   return out
 }
 
+// What marked content and the structure tree say in place of the drawn text.
+export const SPOKEN = ['ActualText', 'Alt', 'E', 'T']
+
+// A list of resources and the groups in it, to tell whether two pages share any.
+export function listsOf(resources: PDFObject | undefined): PDFDict[] {
+  if (!(resources instanceof PDFDict)) return []
+  const groups = ['XObject', 'Font', 'Pattern', 'Properties', 'Shading', 'ExtGState'].map((group) => resources.lookup(name(group)))
+  return [resources, ...groups.filter((g): g is PDFDict => g instanceof PDFDict && g.keys().length > 0)]
+}
+
 // Takes out of a page's lists of pictures and fonts what it does not draw.
-export function trimResources(page: PDFPage): void {
+// False if the page could not be read.
+export function trimResources(page: PDFPage): boolean {
   const resources = page.node.Resources()
-  if (!resources) return
+  if (!resources) return true
   try {
     page.node.set(name('Resources'), pruned(page.doc, resources, pageContent(page), new Set()))
   } catch (error) {
     // Content that cannot be read keeps everything.
     console.warn(error)
+    return false
   }
+  return true
 }
 
 // Takes from a page everything but what it draws, before it is copied elsewhere:
