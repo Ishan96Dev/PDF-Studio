@@ -1,8 +1,8 @@
 // From the pages to an answer: read, hide, ask before the first send, stream.
 import {
-  isCloudModel,
   isLocal,
   PROVIDER_NAMES,
+  runsHere,
   type AiImage,
   type AiMessage,
   type AiSettingsView
@@ -38,14 +38,17 @@ const NO_ANSWER = 'The model returned no text.'
 // The most scanned pages read by a model in one go.
 export const SCAN_LIMIT = 20
 
-// Whether what is sent stays on this PC: a local server, and not its cloud.
+// Whether what is sent stays on this PC.
 export function staysHere(settings: AiSettingsView): boolean {
-  return isLocal(settings.provider) && !isCloudModel(settings.providers[settings.provider].model)
+  return runsHere(settings.provider, settings.providers[settings.provider].model, modelInfo(settings))
 }
 
 // As shown to the user: where the text is going.
 export function destination(settings: AiSettingsView): string {
-  if (settings.provider === 'ollama' && !staysHere(settings)) return "Ollama's cloud"
+  if (isLocal(settings.provider) && !staysHere(settings)) {
+    if (modelInfo(settings)?.cloud) return "Ollama's cloud"
+    return settings.provider === 'ollama' ? 'Ollama, which may pass it to its cloud' : 'LM Studio, which may pass it on'
+  }
   if (settings.provider !== 'custom') return PROVIDER_NAMES[settings.provider]
   return settings.customUrl ? new URL(settings.customUrl).host : 'your own address'
 }
@@ -119,6 +122,8 @@ async function send(
     const result = await window.studio.ai.chat({
       id,
       provider: settings.provider,
+      model: settings.providers[settings.provider].model,
+      local: staysHere(settings),
       system,
       messages,
       images,
@@ -204,8 +209,9 @@ async function run(
   const stop = new AbortController()
   patchChat(id, { busy: kind, stop, note: undefined })
   try {
-    // What the model can do is read from the list, which may not be in yet.
-    if (!useAi.getState().models[settings.provider]) await loadModels(settings.provider)
+    // What the model can do, and where it runs, is read from the list. A local
+    // server's is read again each time, as its models can be replaced.
+    if (isLocal(settings.provider) || !useAi.getState().models[settings.provider]) await loadModels(settings.provider)
     if (!(await accepted(settings))) return failed(undefined)
     if (images.length && !(await imagesAllowed(settings, images))) return failed(undefined)
     let masker = chatOf(id).masker

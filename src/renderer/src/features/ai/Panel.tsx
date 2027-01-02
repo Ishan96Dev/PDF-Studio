@@ -191,6 +191,8 @@ function keyLine(settings: AiSettingsView): string | null {
 
 export function AskPanel({ session }: { session: Session }) {
   const settings = useAi((s) => s.settings)
+  // Where the text goes is known once the list is in.
+  useAi((s) => s.models)
   const tab = usePanelTab((s) => s.tab)
   const busy = useChat(session.id).busy
   useEffect(() => void loadSettings().catch(report), [])

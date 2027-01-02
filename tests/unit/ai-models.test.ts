@@ -42,7 +42,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const ask = { id: 'r1', provider: 'nvidia', system: 'sys', messages: [{ role: 'user', text: 'hi' }] }
+const ask = { id: 'r1', provider: 'nvidia', model: 'qwen/qwen4-35b-a3b', system: 'sys', messages: [{ role: 'user', text: 'hi' }] }
 const byId = async (provider: string) =>
   Object.fromEntries((await ai.listModels({ provider })).models.map((m) => [m.id, m]))
 
@@ -151,9 +151,12 @@ describe('thinking', () => {
 
   it('speaks Ollama, on loopback, with no notice for a model on this PC', async () => {
     await ai.setSettings({ model: { provider: 'ollama', model: 'qwen3.5:latest' } })
-    reply = () => lines({ message: { thinking: 't' } }, { message: { content: 'A' } }, { done: true })
+    reply = (call) =>
+      call.url.endsWith('/api/tags')
+        ? json(200, { models: [{ name: 'qwen3.5:latest', capabilities: ['completion', 'thinking', 'vision'] }] })
+        : lines({ message: { thinking: 't' } }, { message: { content: 'A' } }, { done: true })
     const image = { mediaType: 'image/png', data: new Uint8Array([1, 2, 3]) }
-    const result = await ai.chat({ ...ask, provider: 'ollama', reasoning: true, effort: 'low', images: [image] }, vi.fn())
+    const result = await ai.chat({ ...ask, provider: 'ollama', model: 'qwen3.5:latest', reasoning: true, effort: 'low', images: [image] }, vi.fn())
     expect(result).toEqual({ text: 'A' })
     const call = calls.at(-1)!
     expect(call.url).toBe('http://127.0.0.1:11434/api/chat')
@@ -164,8 +167,61 @@ describe('thinking', () => {
 
   it('still asks for the notice before an Ollama cloud model', async () => {
     await ai.setSettings({ model: { provider: 'ollama', model: 'kimi:cloud' } })
-    await expect(ai.chat({ ...ask, provider: 'ollama' }, vi.fn())).rejects.toThrow(/notice/)
+    await expect(ai.chat({ ...ask, provider: 'ollama', model: 'kimi:cloud' }, vi.fn())).rejects.toThrow(/notice/)
+    expect(calls.filter((c) => c.body)).toEqual([])
+  })
+})
+
+describe('consent', () => {
+  const tags = (...models: object[]) => {
+    reply = (call) =>
+      call.url.endsWith('/api/tags') ? json(200, { models }) : lines({ message: { content: 'A' } }, { done: true })
+  }
+  const chat = async (model: string, more: object = {}) => {
+    await ai.setSettings({ model: { provider: 'ollama', model } })
+    return ai.chat({ ...ask, provider: 'ollama', model, ...more }, vi.fn())
+  }
+  const sent = () => calls.filter((c) => c.body)
+
+  it('asks before a model Ollama runs elsewhere, whatever it is called', async () => {
+    tags({ name: 'alias:latest', remote_host: 'https://ollama.com:443' }, { name: 'other:latest', remote_model: 'x' })
+    await expect(chat('alias:latest')).rejects.toThrow(/notice/)
+    await expect(chat('other:latest')).rejects.toThrow(/notice/)
+    expect(sent()).toEqual([])
+  })
+
+  it('asks when nothing is known of the model, or the list cannot be read', async () => {
+    tags({ name: 'another:latest' })
+    await expect(chat('mine:latest')).rejects.toThrow(/notice/)
+    reply = () => {
+      throw new TypeError('net::ERR_CONNECTION_REFUSED')
+    }
+    await expect(chat('mine:latest')).rejects.toThrow(/not running|notice/)
+    expect(sent()).toEqual([])
+  })
+
+  it('refuses text made ready for this PC once the model is no longer on it', async () => {
+    await ai.setSettings({ accept: 'ollama' })
+    tags({ name: 'alias:latest', remote_host: 'https://ollama.com:443' })
+    await expect(chat('alias:latest', { local: true })).rejects.toThrow(/no longer/)
+    expect(sent()).toEqual([])
+  })
+
+  it('refuses a request made for another model', async () => {
+    await ai.setSettings({ accept: 'nvidia' })
+    await ai.setSettings({ model: { provider: 'nvidia', model: 'other/model' } })
+    await expect(ai.chat(ask, vi.fn())).rejects.toThrow(/model was changed/)
+    await expect(ai.chat({ ...ask, model: undefined }, vi.fn())).rejects.toThrow()
     expect(calls).toEqual([])
+  })
+
+  it('never counts a custom localhost address as this PC', async () => {
+    await ai.setSettings({ customUrl: 'http://localhost:11434/v1', model: { provider: 'custom', model: 'm' } })
+    await expect(ai.chat({ ...ask, provider: 'custom', model: 'm' }, vi.fn())).rejects.toThrow(/notice/)
+    // A custom address never moves a local provider.
+    tags({ name: 'm:latest' })
+    await chat('m:latest', { local: true })
+    expect(calls.every((c) => c.url.startsWith('http://127.0.0.1:11434/'))).toBe(true)
   })
 })
 

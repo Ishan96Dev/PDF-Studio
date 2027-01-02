@@ -227,7 +227,7 @@ describe('model lists', () => {
   })
 })
 
-const ask = { id: 'r1', provider: 'nvidia', system: 'sys', messages: [{ role: 'user', text: 'hi' }] }
+const ask = { id: 'r1', provider: 'nvidia', model: 'qwen/qwen4-35b-a3b', system: 'sys', messages: [{ role: 'user', text: 'hi' }] }
 
 describe('chat', () => {
   it('sends nothing before the notice is accepted', async () => {
@@ -257,11 +257,11 @@ describe('chat', () => {
     await ai.setSettings({ accept: 'google' })
     calls = []
     reply = () => sse({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'A' } })
-    expect(await ai.chat({ ...ask, provider: 'anthropic', images: [image] }, noSend)).toEqual({ text: 'A' })
+    expect(await ai.chat({ ...ask, provider: 'anthropic', model: 'c', images: [image] }, noSend)).toEqual({ text: 'A' })
     expect(calls[0].body.system).toBe('sys')
     expect(calls[0].body.messages[0].content[0]).toEqual({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AQID' } })
     reply = () => sse({ candidates: [{ content: { parts: [{ text: 'G' }] } }] })
-    expect(await ai.chat({ ...ask, provider: 'google', images: [image] }, noSend)).toEqual({ text: 'G' })
+    expect(await ai.chat({ ...ask, provider: 'google', model: 'g', images: [image] }, noSend)).toEqual({ text: 'G' })
     expect(calls[1].url).toBe('https://generativelanguage.googleapis.com/v1beta/models/g:streamGenerateContent?alt=sse')
     expect(calls[1].body.contents[0].parts).toEqual([{ text: 'hi' }, { inlineData: { mimeType: 'image/png', data: 'AQID' } }])
   })
@@ -270,7 +270,7 @@ describe('chat', () => {
     await ai.testKey({ provider: 'openai', key: OWN, model: 'm' })
     await ai.setSettings({ accept: 'openai' })
     reply = () => json(401, { error: { message: `bad key ${OWN}` } })
-    const result = await ai.chat({ ...ask, provider: 'openai' }, noSend)
+    const result = await ai.chat({ ...ask, provider: 'openai', model: 'm' }, noSend)
     expect(result).toMatchObject({ status: 'Invalid key' })
     expect(JSON.stringify(result)).not.toContain('SECRET')
     expect((await ai.getSettings()).providers.openai.status).toBe('Invalid key')

@@ -30,6 +30,13 @@ export const isLocal = (provider: ProviderId): boolean => provider === 'ollama' 
 // A model Ollama runs on its own servers rather than on this PC.
 export const isCloudModel = (model: string): boolean => /[:-]cloud$/i.test(model)
 
+// Whether text for this model stays on this PC: only when its own server lists it
+// as running here. Anything unknown is treated as going elsewhere. The page and
+// the main process both decide with this.
+export function runsHere(provider: ProviderId, model: string, info: ModelInfo | undefined): boolean {
+  return isLocal(provider) && info?.id === model && info.price === 'local' && !info.cloud && !isCloudModel(model)
+}
+
 // How much a model is asked to think. 'auto' leaves it to the model.
 export type Effort = 'auto' | 'off' | 'low' | 'medium' | 'high'
 
@@ -99,6 +106,10 @@ export type AiChatRequest = {
   id: string
   // As the panel names it; the model and key are the stored ones.
   provider: ProviderId
+  // The model the text was made ready for; another one is refused.
+  model: string
+  // It was made ready, unmasked and without the notice, for a model on this PC.
+  local?: boolean
   system: string
   messages: AiMessage[]
   // Page images, sent with the last message.

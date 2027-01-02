@@ -118,7 +118,7 @@ function ollama(m: Raw): ModelInfo | null {
   if (!named(id)) return null
   const can: string[] | undefined = m.capabilities
   if (can && !can.includes('completion')) return null
-  const cloud = isCloudModel(id) || !!m.remote_host
+  const cloud = isCloudModel(id) || !!m.remote_host || !!m.remote_model
   const reasoning = !!can?.includes('thinking')
   return model(id, {
     price: cloud ? undefined : 'local',
