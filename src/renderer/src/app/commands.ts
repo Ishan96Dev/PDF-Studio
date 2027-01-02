@@ -5,6 +5,7 @@ import { useSessions } from '../doc/session'
 import type { Command } from '../ui/CommandPalette'
 import { toast } from '../ui/Toast'
 import { stepZoom } from '../view/state'
+import { toolForKey } from '../view/tools'
 
 // Overlays that commands, buttons and shortcuts all open.
 export const useUi = create(() => ({ palette: false, appearance: false }))
@@ -65,6 +66,10 @@ const viewShortcuts: Record<string, (id: string) => void> = {
 
 const dialogOpen = (): boolean => !!document.querySelector('[role="dialog"][data-state="open"]')
 
+// A letter typed here, or used to pick from a menu, is not a shortcut.
+const typing = (target: EventTarget | null): boolean =>
+  target instanceof Element && !!target.closest('input, textarea, select, [contenteditable], [role="menu"], [role="listbox"]')
+
 const shortcuts: Record<string, () => void> = { KeyO: openFiles, KeyW: closeActive, KeyK: showPalette }
 
 export function useShortcuts(): void {
@@ -81,6 +86,15 @@ export function useShortcuts(): void {
         event.preventDefault()
         const { activeId } = useSessions.getState()
         if (activeId && !dialogOpen()) view(activeId)
+        return
+      }
+      const bare = !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey
+      const tool = bare ? toolForKey(event.key, event.code) : undefined
+      if (tool) {
+        const { sessions, activeId, update } = useSessions.getState()
+        const session = sessions.find((s) => s.id === activeId)
+        // Reader view has no pages to use a tool on.
+        if (session && !session.reader && !typing(event.target) && !dialogOpen()) update(session.id, { tool })
         return
       }
       if (!event.ctrlKey || event.shiftKey || event.altKey) return

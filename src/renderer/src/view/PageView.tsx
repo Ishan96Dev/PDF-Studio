@@ -6,6 +6,7 @@ import styles from './PageView.module.css'
 import { ReaderView } from './ReaderView'
 import { Ruler, UnitToggle } from './Rulers'
 import { stepPage, useView } from './state'
+import { useTools } from './tools'
 import { usePageSizes } from './usePageSizes'
 
 // CSS pixels in a point.
@@ -71,6 +72,7 @@ function Pages({ session }: { session: Session }) {
     zoom = clampZoom(fitScale(target, room, session.zoom, layout) / PER_POINT)
   }
   const scale = zoom * PER_POINT
+  const { selection, handlers } = useTools(session.tool, scale)
 
   useEffect(() => {
     if (ready) useView.setState(({ zoom: all }) => ({ zoom: { ...all, [id]: zoom } }))
@@ -181,8 +183,10 @@ function Pages({ session }: { session: Session }) {
         aria-label="Pages"
         tabIndex={0}
         data-night={session.night || undefined}
+        data-tool={session.tool}
         onScroll={onScroll}
         onKeyDown={onKeyDown}
+        {...handlers}
       >
         <div className={styles.sheet} style={{ width, height }}>
           {boxes
@@ -201,6 +205,7 @@ function Pages({ session }: { session: Session }) {
                 height={box.h}
               />
             ))}
+          {selection && <div className={styles.selection} data-selection style={selection} />}
         </div>
       </div>
     </div>

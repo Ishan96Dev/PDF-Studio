@@ -107,6 +107,40 @@
   color: transparent;
 }
 
+/* Dragging with these tools does not select text. */
+.scroller:is([data-tool='hand'], [data-tool='snapshot']) .sheet {
+  user-select: none;
+}
+
+.scroller[data-tool='hand'],
+.scroller[data-tool='hand'] .text :is(span, br) {
+  cursor: grab;
+}
+
+.scroller[data-tool='hand']:active,
+.scroller[data-tool='hand']:active .text :is(span, br) {
+  cursor: grabbing;
+}
+
+.scroller[data-tool='snapshot'],
+.scroller[data-tool='snapshot'] .text :is(span, br) {
+  cursor: crosshair;
+}
+
+.scroller[data-tool='snapshot'] .link {
+  pointer-events: none;
+}
+
+/* A dark line inside a light one shows on white paper and on night paper. */
+.selection {
+  position: absolute;
+  box-sizing: border-box;
+  border: var(--border-width) solid var(--paper-ink);
+  outline: var(--border-width) solid var(--paper);
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+
 .link {
   position: absolute;
   padding: 0;
@@ -219,5 +253,10 @@
   .page,
   .column {
     outline: var(--border-width) solid CanvasText;
+  }
+
+  .selection {
+    border: var(--focus-width) solid Highlight;
+    outline-color: Canvas;
   }
 }

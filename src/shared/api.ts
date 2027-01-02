@@ -32,6 +32,8 @@ export interface StudioApi {
   // Opens a web or mail address outside the app; rejects anything else.
   openLink(url: string): Promise<void>
   toggleFullScreen(): Promise<void>
+  // Puts a PNG on the clipboard; rejects anything else.
+  copyImage(png: Uint8Array): Promise<void>
 }
 
 declare global {

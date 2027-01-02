@@ -66,7 +66,8 @@ const studio: StudioApi = {
   },
   onOpenErrors: (cb) => openFailures.subscribe(cb),
   openLink: (url) => invoke('links:open', url),
-  toggleFullScreen: () => invoke('window:toggleFullScreen')
+  toggleFullScreen: () => invoke('window:toggleFullScreen'),
+  copyImage: (png) => invoke('clipboard:writeImage', png)
 }
 
 contextBridge.exposeInMainWorld('studio', studio)

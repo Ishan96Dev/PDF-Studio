@@ -100,6 +100,9 @@ const KEYS = [
   ['Zoom out', 'Ctrl+-'],
   ['Fit page', 'Ctrl+0'],
   ['Full screen', 'F11'],
+  ['Select', 'V'],
+  ['Hand', 'H'],
+  ['Copy as picture', 'S'],
   ['All commands', 'Ctrl+K']
 ]
 

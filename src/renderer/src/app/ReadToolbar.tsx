@@ -1,4 +1,15 @@
-import { BookOpen, File, Moon, RotateCw, Rows3, Ruler, TextInitial } from 'lucide-react'
+import {
+  BookOpen,
+  File,
+  Hand,
+  ImageDown,
+  Moon,
+  MousePointer2,
+  RotateCw,
+  Rows3,
+  Ruler,
+  TextInitial
+} from 'lucide-react'
 import type { KeyboardEvent } from 'react'
 import { useSessions, type Session } from '../doc/session'
 import { IconButton } from '../ui'
@@ -9,6 +20,12 @@ const LAYOUTS = [
   { layout: 'scroll', label: 'Scroll', icon: <Rows3 /> },
   { layout: 'single', label: 'One page', icon: <File /> },
   { layout: 'two', label: 'Two pages', icon: <BookOpen /> }
+] as const
+
+const TOOLS = [
+  { tool: 'select', label: 'Select', icon: <MousePointer2 /> },
+  { tool: 'hand', label: 'Hand', icon: <Hand /> },
+  { tool: 'snapshot', label: 'Copy as picture', icon: <ImageDown /> }
 ] as const
 
 // Left and right move along a toolbar.
@@ -27,6 +44,18 @@ export function ReadToolbar({ session }: { session: Session }) {
   const rulers = useView((s) => s.rulers)
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="View" onKeyDown={onKeyDown}>
+      <div className={styles.group} role="group" aria-label="Tool">
+        {TOOLS.map(({ tool, label, icon }) => (
+          <IconButton
+            key={tool}
+            label={label}
+            icon={icon}
+            pressed={!reader && session.tool === tool}
+            disabled={reader}
+            onClick={() => update(id, { tool })}
+          />
+        ))}
+      </div>
       <div className={styles.group} role="group" aria-label="Page layout">
         {LAYOUTS.map(({ layout, label, icon }) => (
           <IconButton

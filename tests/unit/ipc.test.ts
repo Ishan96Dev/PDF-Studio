@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import { registerIpc } from '../../src/main/ipc'
 
-const { handlers, written, external, win } = vi.hoisted(() => {
+const { handlers, written, external, win, clip, decoded } = vi.hoisted(() => {
   const win = { full: false, isFullScreen: () => win.full, setFullScreen: (on: boolean) => void (win.full = on) }
   return {
     handlers: new Map<string, (...args: unknown[]) => unknown>(),
     written: vi.fn(),
     external: vi.fn(),
-    win
+    win,
+    clip: vi.fn(),
+    decoded: { empty: false }
   }
 })
 
@@ -15,6 +17,13 @@ vi.mock('electron', () => ({
   app: { getPath: () => '.' },
   BrowserWindow: { fromWebContents: () => win },
   shell: { openExternal: external },
+  clipboard: { write: clip },
+  ClipboardItem: class {
+    constructor(public items: Record<string, Blob>) {}
+  },
+  nativeImage: {
+    createFromBuffer: () => ({ isEmpty: () => decoded.empty, toPNG: () => Buffer.from('encoded') })
+  },
   nativeTheme: { themeSource: 'system' },
   ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => handlers.set(channel, handler) }
 }))
@@ -64,5 +73,46 @@ describe('ipc', () => {
     expect(win.full).toBe(true)
     handlers.get('window:toggleFullScreen')!(event)
     expect(win.full).toBe(false)
+  })
+
+  // The start of a PNG: its signature and header, which give the size.
+  const png = (width: number, height: number, bytes = 33): Uint8Array => {
+    const out = Buffer.alloc(bytes)
+    out.write('\x89PNG\r\n\x1a\n', 0, 'latin1')
+    out.writeUInt32BE(13, 8)
+    out.write('IHDR', 12, 'latin1')
+    out.writeUInt32BE(width, 16)
+    out.writeUInt32BE(height, 20)
+    return new Uint8Array(out)
+  }
+  const copy = (value: unknown) => handlers.get('clipboard:writeImage')!(event, value)
+
+  it('copies a picture, as encoded here', async () => {
+    await copy(png(300, 100))
+    expect(clip).toHaveBeenCalledTimes(1)
+    const [[item]] = clip.mock.calls[0]
+    expect(await item.items['image/png'].text()).toBe('encoded')
+  })
+
+  it('copies nothing that is not a picture of a sensible size', () => {
+    clip.mockClear()
+    const text = new TextEncoder().encode('not a picture, but long enough for a header')
+    const bad: unknown[] = [
+      undefined,
+      'png',
+      [1, 2, 3],
+      png(1, 1).buffer,
+      new Uint8Array(0),
+      text,
+      png(0, 10),
+      png(20000, 1),
+      png(8000, 8000),
+      png(10, 10, 80 * 1024 * 1024 + 1)
+    ]
+    for (const value of bad) expect(() => copy(value)).toThrow('Invalid image')
+    decoded.empty = true
+    expect(() => copy(png(10, 10))).toThrow('Invalid image')
+    decoded.empty = false
+    expect(clip).not.toHaveBeenCalled()
   })
 })
