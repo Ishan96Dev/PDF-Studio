@@ -110,6 +110,8 @@ export type AiChatRequest = {
   model: string
   // It was made ready, unmasked and without the notice, for a model on this PC.
   local?: boolean
+  // For a custom address: where the notice said the text would go.
+  origin?: string
   system: string
   messages: AiMessage[]
   // Page images, sent with the last message.

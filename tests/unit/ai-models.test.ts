@@ -124,7 +124,10 @@ describe('model tags', () => {
           { key: 'e', type: 'embedding' }
         ]
       })
-    expect((await byId('lmstudio'))['q']).toMatchObject({ price: 'local', vision: true, reasoning: true })
+    const q = (await byId('lmstudio'))['q']
+    expect(q).toMatchObject({ vision: true, reasoning: true })
+    // LM Link lists models on other machines the same way, so none is claimed.
+    expect(q.price).toBeUndefined()
     expect(calls[0].url).toBe('http://127.0.0.1:1234/api/v1/models')
     reply = () => {
       throw new TypeError('net::ERR_CONNECTION_REFUSED')
@@ -217,11 +220,42 @@ describe('consent', () => {
 
   it('never counts a custom localhost address as this PC', async () => {
     await ai.setSettings({ customUrl: 'http://localhost:11434/v1', model: { provider: 'custom', model: 'm' } })
-    await expect(ai.chat({ ...ask, provider: 'custom', model: 'm' }, vi.fn())).rejects.toThrow(/notice/)
+    await expect(ai.chat({ ...ask, provider: 'custom', model: 'm', origin: 'http://localhost:11434' }, vi.fn())).rejects.toThrow(/notice/)
     // A custom address never moves a local provider.
     tags({ name: 'm:latest' })
     await chat('m:latest', { local: true })
     expect(calls.every((c) => c.url.startsWith('http://127.0.0.1:11434/'))).toBe(true)
+  })
+
+  it('asks before any LM Studio model, as its list cannot say where one runs', async () => {
+    await ai.setSettings({ model: { provider: 'lmstudio', model: 'q' } })
+    reply = (call) =>
+      call.url.endsWith('/api/v1/models') ? json(404) : json(200, { data: [{ id: 'q', object: 'model' }] })
+    expect((await byId('lmstudio'))['q'].price).toBeUndefined()
+    await expect(ai.chat({ ...ask, provider: 'lmstudio', model: 'q' }, vi.fn())).rejects.toThrow(/notice/)
+    expect(sent()).toEqual([])
+  })
+
+  it('sends nothing once cancelled, even while the model list is still being read', async () => {
+    await ai.setSettings({ model: { provider: 'ollama', model: 'mine' } })
+    let list!: () => void
+    reply = () => new Promise((done) => (list = () => done(json(200, { models: [{ name: 'mine' }] }))))
+    const answer = ai.chat({ ...ask, provider: 'ollama', model: 'mine' }, vi.fn())
+    await ai.cancel({ id: 'r1' })
+    list()
+    expect(await answer).toEqual({ text: '', cancelled: true })
+    expect(sent()).toEqual([])
+  })
+
+  it('refuses text for a custom address that has since changed', async () => {
+    for (const customUrl of ['https://two.example/v1', 'https://one.example/v1']) {
+      await ai.setSettings({ customUrl, model: { provider: 'custom', model: 'm' } })
+      await ai.setSettings({ accept: 'custom' })
+    }
+    const request = { ...ask, provider: 'custom', model: 'm' }
+    await expect(ai.chat({ ...request, origin: 'https://two.example' }, vi.fn())).rejects.toThrow(/address was changed/)
+    await expect(ai.chat(request, vi.fn())).rejects.toThrow(/address was changed/)
+    expect(calls).toEqual([])
   })
 })
 

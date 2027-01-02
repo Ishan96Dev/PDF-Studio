@@ -44,8 +44,8 @@ export function staysHere(settings: AiSettingsView): boolean {
 }
 
 // As shown to the user: where the text is going.
-export function destination(settings: AiSettingsView): string {
-  if (isLocal(settings.provider) && !staysHere(settings)) {
+export function destination(settings: AiSettingsView, local = staysHere(settings)): string {
+  if (isLocal(settings.provider) && !local) {
     if (modelInfo(settings)?.cloud) return "Ollama's cloud"
     return settings.provider === 'ollama' ? 'Ollama, which may pass it to its cloud' : 'LM Studio, which may pass it on'
   }
@@ -58,10 +58,10 @@ const NVIDIA_TERMS =
   'Do not upload personal or confidential data: NVIDIA may log what you send and use it to improve its products. ' +
   'Real documents need a paid NVIDIA subscription or a different provider.'
 
-async function accepted(settings: AiSettingsView): Promise<boolean> {
+async function accepted(settings: AiSettingsView, local: boolean): Promise<boolean> {
   const { provider } = settings
-  if (staysHere(settings) || settings.accepted.includes(provider)) return true
-  const to = destination(settings)
+  if (local || settings.accepted.includes(provider)) return true
+  const to = destination(settings, local)
   const terms =
     provider === 'nvidia' ? NVIDIA_TERMS : "That provider's own terms and charges apply to what you send."
   const answer = await confirm({
@@ -78,11 +78,11 @@ async function accepted(settings: AiSettingsView): Promise<boolean> {
 }
 
 // Asked every time: pictures are not masked.
-async function imagesAllowed(settings: AiSettingsView, pages: number[]): Promise<boolean> {
-  if (staysHere(settings)) return true
+async function imagesAllowed({ settings, local }: Where, pages: number[]): Promise<boolean> {
+  if (local) return true
   const answer = await confirm({
     title: 'Send page images?',
-    message: `Page images are not masked. Everything visible on page ${pages.join(', ')} will be sent to ${destination(settings)}.`,
+    message: `Page images are not masked. Everything visible on page ${pages.join(', ')} will be sent to ${destination(settings, local)}.`,
     actions: [
       { id: 'no', label: 'Cancel' },
       { id: 'yes', label: 'Send images', primary: true }
@@ -97,7 +97,7 @@ type Heard = (text: string, thinking: string) => void
 
 // One streamed request. Throws what the provider's answer means.
 async function send(
-  settings: AiSettingsView,
+  { settings, local }: Where,
   messages: AiMessage[],
   signal: AbortSignal,
   heard: Heard,
@@ -123,7 +123,9 @@ async function send(
       id,
       provider: settings.provider,
       model: settings.providers[settings.provider].model,
-      local: staysHere(settings),
+      local,
+      ...(settings.provider === 'custom' &&
+        settings.customUrl && { origin: new URL(settings.customUrl).origin }),
       system,
       messages,
       images,
@@ -152,9 +154,10 @@ const TRANSCRIBE =
 async function textOf(
   session: Session,
   scope: Scope,
-  { settings, signal }: Started,
+  begun: Started,
   readScans: boolean
 ): Promise<Page[]> {
+  const { signal } = begun
   if (scope.kind === 'selection') return [{ page: scope.page, text: scope.text }]
   const { id, revision } = session
   const all = (await readPages(session.doc, signal)).map(({ text }, i) => ({ page: i + 1, text }))
@@ -162,13 +165,13 @@ async function textOf(
   const before = chatOf(id).scanned
   const scanned = before?.revision === revision ? { ...before.pages } : {}
   const missing = chosen.filter((p) => !p.text.trim() && scanned[p.page] === undefined).slice(0, SCAN_LIMIT)
-  if (readScans && missing.length && (await imagesAllowed(settings, missing.map((p) => p.page)))) {
+  if (readScans && missing.length && (await imagesAllowed(begun, missing.map((p) => p.page)))) {
     for (const [i, { page }] of missing.entries()) {
       patchChat(id, { note: `Reading scanned page ${page} (${i + 1} of ${missing.length})` })
       const images = await pageImages(session.doc, [page], signal)
       const ask: AiMessage[] = [{ role: 'user', text: 'Write out the text.' }]
       // A blank page gives no text; that does not stop the others.
-      const read = await send(settings, ask, signal, () => {}, images, TRANSCRIBE).catch((error: Error) => {
+      const read = await send(begun, ask, signal, () => {}, images, TRANSCRIBE).catch((error: Error) => {
         if (error.message !== NO_ANSWER) throw error
         return ''
       })
@@ -191,7 +194,10 @@ function hidden(masker: Masker | undefined, pages: Page[], history: AiMessage[],
   }
 }
 
-type Started = { settings: AiSettingsView; signal: AbortSignal; masker?: Masker }
+// Whether it stays on this PC is decided once for a request: the notice, the
+// masking and what is sent all go by that.
+type Where = { settings: AiSettingsView; local: boolean }
+type Started = Where & { signal: AbortSignal; masker?: Masker }
 
 // The parts common to both: one request at a time for a document, the notice,
 // and what Cancel stops.
@@ -212,13 +218,14 @@ async function run(
     // What the model can do, and where it runs, is read from the list. A local
     // server's is read again each time, as its models can be replaced.
     if (isLocal(settings.provider) || !useAi.getState().models[settings.provider]) await loadModels(settings.provider)
-    if (!(await accepted(settings))) return failed(undefined)
-    if (images.length && !(await imagesAllowed(settings, images))) return failed(undefined)
+    const local = staysHere(settings)
+    if (!(await accepted(settings, local))) return failed(undefined)
+    if (images.length && !(await imagesAllowed({ settings, local }, images))) return failed(undefined)
     let masker = chatOf(id).masker
     if (settings.mask && !masker) patchChat(id, { masker: (masker = createMasker(detectSensitive)) })
     // Nothing need be hidden from a model on this PC.
-    const hide = settings.mask && !staysHere(settings)
-    await work({ settings, signal: stop.signal, masker: hide ? masker : undefined })
+    const hide = settings.mask && !local
+    await work({ settings, local, signal: stop.signal, masker: hide ? masker : undefined })
   } catch (error) {
     if (stop.signal.aborted) return failed(undefined)
     failed(error instanceof Error ? error.message.replace(/^Error: /, '') : 'That did not work.')
@@ -282,7 +289,7 @@ export function summarize(session: Session, scope: Scope, style: Style, withImag
         let notes: string[] = []
         for (const [i, part] of parts.entries()) {
           patchChat(id, { note: `Reading part ${i + 1} of ${parts.length}` })
-          notes.push(stripThinking(await send(settings, [{ role: 'user', text: partMessage(part) }], signal, () => {})))
+          notes.push(stripThinking(await send(begun, [{ role: 'user', text: partMessage(part) }], signal, () => {})))
         }
         // Each note is short, so this halves them at least until they fit.
         while (notes.join('\n\n').length > ROOM && notes.length > 1) {
@@ -292,7 +299,7 @@ export function summarize(session: Session, scope: Scope, style: Style, withImag
           for (const part of parts) {
             const joined = part.map((p) => p.text).join('\n\n')
             const message = `${combineMessage([joined], 'bullets')} Keep it short and keep the page numbers.`
-            shorter.push(stripThinking(await send(settings, [{ role: 'user', text: message }], signal, () => {})))
+            shorter.push(stripThinking(await send(begun, [{ role: 'user', text: message }], signal, () => {})))
           }
           if (shorter.length >= notes.length) break
           notes = shorter
@@ -300,7 +307,7 @@ export function summarize(session: Session, scope: Scope, style: Style, withImag
         last = combineMessage([notes.join('\n\n').slice(0, ROOM)], style)
       }
       patchChat(id, { note: waiting(settings) })
-      await send(settings, [{ role: 'user', text: last }], signal, heard, images)
+      await send(begun, [{ role: 'user', text: last }], signal, heard, images)
       patchChat(id, { note: undefined })
     },
     (error) => {
@@ -349,7 +356,7 @@ export function ask(session: Session, question: string, withImage: boolean): Pro
       patchChat(id, { note: note ?? waiting(settings) })
       const images = await pageImages(session.doc, imagePages, signal)
       await send(
-        settings,
+        begun,
         askMessages(picked, safe.history, safe.question),
         signal,
         (answer, thinking) => {

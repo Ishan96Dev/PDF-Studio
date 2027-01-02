@@ -135,8 +135,9 @@ function lmstudio(m: Raw): ModelInfo | null {
   if (!named(id) || /^(embedding|embeddings|decision)$/.test(m.type)) return null
   const options: string[] = m.capabilities?.reasoning?.allowed_options ?? []
   const efforts = (['off', ...LEVELS] as const).filter((level) => options.includes(level))
+  // No price 'local': with LM Link the list also holds models on other machines,
+  // and does not mark them.
   return model(id, {
-    price: 'local',
     reasoning: !!m.capabilities?.reasoning,
     vision: m.type === 'vlm' || !!m.capabilities?.vision,
     efforts: efforts.length ? [...efforts] : undefined

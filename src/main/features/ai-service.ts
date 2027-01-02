@@ -275,32 +275,37 @@ export function createAiService({ file, fetch, secrets, builtInKey }: AiDeps) {
       const { model, local } = input
       if (typeof model !== 'string' || (local !== undefined && typeof local !== 'boolean')) invalid()
 
-      let state = read(file)
-      // What stays on this PC needs no notice, but only its server can say so,
-      // and is asked each time: a name shows nothing, and a model can be replaced.
-      let here = false
-      let unlisted: string | undefined
-      if (isLocal(provider)) {
-        const listed = await models(fetch, targetOf(state, provider))
-        here = runsHere(provider, model as string, listed.models.find((m) => m.id === model))
-        unlisted = listed.error
-        // Read again: something may have changed meanwhile.
-        state = read(file)
-      }
-      if (modelOf(state, provider) !== model) throw new Error('The model was changed. Ask again.')
-      if (local && !here) {
-        throw new Error(unlisted ?? 'This model is no longer known to run on this PC, so nothing was sent. Ask again.')
-      }
-      if (!here && !state.accepted.includes(noticeName(state, provider))) {
-        throw new Error(unlisted ?? 'Accept the notice first.')
-      }
-      const target = targetOf(state, provider)
-      if (!target.key && provider !== 'custom' && !isLocal(provider)) throw new Error('Add a key in AI settings first.')
-      if (!target.model) throw new Error('Choose a model first.')
-
+      // Known to cancel from before the first wait, so that nothing is sent after it.
       const stop = new AbortController()
       running.set(id as string, stop)
       try {
+        let state = read(file)
+        // What stays on this PC needs no notice, but only its server can say so,
+      // and is asked each time: a name shows nothing, and a model can be replaced.
+        let here = false
+        let unlisted: string | undefined
+        if (isLocal(provider)) {
+          const listed = await models(fetch, targetOf(state, provider))
+          if (stop.signal.aborted) return { text: '', cancelled: true }
+          here = runsHere(provider, model as string, listed.models.find((m) => m.id === model))
+          unlisted = listed.error
+          // Read again: something may have changed meanwhile.
+          state = read(file)
+        }
+        if (modelOf(state, provider) !== model) throw new Error('The model was changed. Ask again.')
+        if (provider === 'custom' && input.origin !== origin(state.customUrl)) {
+          throw new Error('The address was changed. Ask again.')
+        }
+        if (local && !here) {
+          throw new Error(unlisted ?? 'This model is no longer known to run on this PC, so nothing was sent. Ask again.')
+        }
+        if (!here && !state.accepted.includes(noticeName(state, provider))) {
+          throw new Error(unlisted ?? 'Accept the notice first.')
+        }
+        const target = targetOf(state, provider)
+        if (!target.key && provider !== 'custom' && !isLocal(provider)) throw new Error('Add a key in AI settings first.')
+        if (!target.model) throw new Error('Choose a model first.')
+
         const asked = {
           system: system as string,
           messages,

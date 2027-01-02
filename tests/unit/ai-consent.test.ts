@@ -66,4 +66,26 @@ describe('what stays on this PC', () => {
     expect(request.messages[0].text).toContain('jo@example.com')
     expect(request).toMatchObject({ model: 'mine', local: true })
   })
+
+  it('says what the text was made ready for, though the list changes before it is sent', async () => {
+    listed = [{ id: 'mine', price: 'local' }]
+    // Called as the request is put together, after the text is ready.
+    ;(window as any).studio.on = () => {
+      useAi.setState({ models: { ollama: { loading: false, list: [{ id: 'mine', cloud: true }] } } })
+      return () => {}
+    }
+    const request = await run('mine')
+    expect(request.messages[0].text).toContain('jo@example.com')
+    // So the main process, which asks the server again, can refuse it.
+    expect(request.local).toBe(true)
+  })
+
+  it('names the custom address the notice was about', async () => {
+    const custom = { ...settings('m', 'custom'), accepted: ['custom'], customUrl: 'https://one.example/v1' }
+    listed = [{ id: 'm' }]
+    useAi.setState({ settings: custom as AiSettingsView })
+    const session = { id: 's', revision: 1, page: 1, doc: {} } as unknown as Session
+    await summarize(session, { kind: 'selection', page: 1, text: 'hi' }, 'short', false)
+    expect(chat.mock.calls[0][0]).toMatchObject({ origin: 'https://one.example' })
+  })
 })
